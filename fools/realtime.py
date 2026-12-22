@@ -66,6 +66,9 @@ def broadcast_game(game_id, event: str, payload: dict | None = None):
         event: Short event name (e.g. ``\"game_update\"``).
         payload: Optional extra fields for clients.
     """
+    from fools.state_cache import bump_game_state_cache
+
+    bump_game_state_cache(game_id)
     _send_group(
         f"game_{game_id}",
         {"event": event, "payload": payload or {}},

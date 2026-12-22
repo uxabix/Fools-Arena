@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 HISTORY_PAGE = 40
 HISTORY_MAX = 50
+BLOCKED_PLAYER_MESSAGE = "Message from a blocked player."
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -118,6 +119,74 @@ def message_payload(message) -> dict:
         Dict with string ids, ``kind``, and an ISO timestamp.
     """
     return message_public(message)
+
+
+def blocked_sender_ids(viewer):
+    """Return the user ids this viewer has blocked.
+
+    Args:
+        viewer: Signed-in reader, or None.
+
+    Returns:
+        set: Primary keys of blocked users. Empty when there is no viewer.
+    """
+    if viewer is None or not getattr(viewer, "pk", None):
+        return set()
+    return set(
+        Block.objects.filter(blocker_id=viewer.pk).values_list("blocked_id", flat=True)
+    )
+
+
+def hide_blocked_lobby_line(payload, viewer, blocked_ids=None):
+    """Hide a blocked player's lobby line from the person who blocked them.
+
+    The stored row is unchanged. Other readers still receive the original
+    text. System notices stay visible. The author's own line is not hidden
+    from themselves.
+
+    Args:
+        payload (dict): Public message fields, including ``sender_id`` and ``kind``.
+        viewer: Reader whose block list decides the replacement.
+        blocked_ids: Optional set of ids already loaded for this viewer.
+
+    Returns:
+        dict: The same payload, or a copy shown as a system line.
+    """
+    from .models import Message
+
+    if not payload:
+        return payload
+    if (payload.get("kind") or Message.KIND_USER) != Message.KIND_USER:
+        return payload
+    sender_id = payload.get("sender_id")
+    if sender_id is None or viewer is None:
+        return payload
+    if str(sender_id) == str(getattr(viewer, "pk", "")):
+        return payload
+    ids = blocked_ids if blocked_ids is not None else blocked_sender_ids(viewer)
+    blocked = {str(item) for item in ids}
+    if str(sender_id) not in blocked:
+        return payload
+    hidden = dict(payload)
+    hidden["content"] = BLOCKED_PLAYER_MESSAGE
+    hidden["kind"] = Message.KIND_SYSTEM
+    return hidden
+
+
+def lobby_line_for_viewer(message, viewer, blocked_ids=None):
+    """Public lobby line as this viewer is allowed to read it.
+
+    Args:
+        message: Stored chat line.
+        viewer: Reader.
+        blocked_ids: Optional set from :func:`blocked_sender_ids`.
+
+    Returns:
+        dict: Public fields, with a blocked sender's text replaced.
+    """
+    return hide_blocked_lobby_line(
+        message_public(message), viewer, blocked_ids=blocked_ids
+    )
 
 
 def broadcast_chat_message(message):
@@ -581,8 +650,8 @@ def record_lobby_notice(lobby: Lobby, sender, content: str):
 def assert_can_send_message(chat, sender):
     """Raise ``PermissionError`` if ``sender`` may not post in ``chat``.
 
-    Lobby and global channels ignore pairwise blocks so existing behaviour stays
-    unchanged.
+    Lobby and global channels still accept the line. A block only changes
+    what the person who blocked the sender is shown in a lobby chat.
 
     Args:
         chat: Target ``Chat`` instance.

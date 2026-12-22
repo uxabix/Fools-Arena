@@ -125,33 +125,35 @@
 
       <details class="lobby-more game-form__full">
         <summary>More rules</summary>
-        <div class="lobby-field" data-field="neighbor_throw_only">
-          <label class="game-form__check" for="id_neighbor_throw_only">
-            <input id="id_neighbor_throw_only" name="neighbor_throw_only" type="checkbox" />
-            <span>Neighbors only</span>
-          </label>
-          <p class="field-hint">Only the players sitting beside the defender can add extra cards.</p>
-        </div>
-        <div class="lobby-field" data-field="is_transferable">
-          <label class="game-form__check" for="id_is_transferable">
-            <input id="id_is_transferable" name="is_transferable" type="checkbox" />
-            <span>Transfer</span>
-          </label>
-          <p class="field-hint">Before anything is beaten, the defender can pass the attack to the next player with cards of the same rank.</p>
-        </div>
-        <div class="lobby-field" data-field="fill_with_bots">
-          <label class="game-form__check" for="id_fill_with_bots">
-            <input id="id_fill_with_bots" name="fill_with_bots" type="checkbox" />
-            <span>Fill empty seats with bots</span>
-          </label>
-          <p class="field-hint">When the game starts, empty seats are taken by bots that play the lowest legal card.</p>
-        </div>
-        <div class="lobby-field" data-field="share_hand_signals">
-          <label class="game-form__check" for="id_share_hand_signals">
-            <input id="id_share_hand_signals" name="share_hand_signals" type="checkbox" checked />
-            <span>Share hand signals</span>
-          </label>
-          <p class="field-hint">Other players see which cards you lift and when you reorder your hand. Card faces stay hidden. Turn this off to keep those motions private.</p>
+        <div class="lobby-more__rules">
+          <div class="lobby-field" data-field="neighbor_throw_only">
+            <label class="game-form__check" for="id_neighbor_throw_only">
+              <input id="id_neighbor_throw_only" name="neighbor_throw_only" type="checkbox" />
+              <span>Neighbors only</span>
+            </label>
+            <p class="field-hint">Only the players sitting beside the defender can add extra cards.</p>
+          </div>
+          <div class="lobby-field" data-field="is_transferable">
+            <label class="game-form__check" for="id_is_transferable">
+              <input id="id_is_transferable" name="is_transferable" type="checkbox" />
+              <span>Transfer</span>
+            </label>
+            <p class="field-hint">Before anything is beaten, the defender can pass the attack to the next player with cards of the same rank.</p>
+          </div>
+          <div class="lobby-field" data-field="fill_with_bots">
+            <label class="game-form__check" for="id_fill_with_bots">
+              <input id="id_fill_with_bots" name="fill_with_bots" type="checkbox" />
+              <span>Fill empty seats with bots</span>
+            </label>
+            <p class="field-hint">When the game starts, empty seats are taken by bots that play the lowest legal card.</p>
+          </div>
+          <div class="lobby-field" data-field="share_hand_signals">
+            <label class="game-form__check" for="id_share_hand_signals">
+              <input id="id_share_hand_signals" name="share_hand_signals" type="checkbox" checked />
+              <span>Share hand signals</span>
+            </label>
+            <p class="field-hint">Other players see which cards you lift and when you reorder your hand. Card faces stay hidden. Turn this off to keep those motions private.</p>
+          </div>
         </div>
       </details>
 

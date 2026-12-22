@@ -1,6 +1,9 @@
 """HTTP tests for `/api/fools/` lobby and gameplay endpoints."""
 
+import threading
+
 import pytest
+from django.db import close_old_connections
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -370,6 +373,49 @@ class TestGameMoveAPI:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert not TableCard.objects.filter(fools=game).exists()
 
+    def test_replaying_the_same_card_is_rejected(self, api, test_user, second_user, durak_deck_36):
+        game = _table(test_user, second_user)
+        six = _card("Hearts", 6)
+        _seat(game, test_user, 1, six, _card("Hearts", 8))
+        _seat(game, second_user, 2, _card("Hearts", 7))
+        api.force_login(test_user)
+        payload = {"card_ids": [str(six.id)]}
+        first = api.post(
+            reverse("api-fools-attack", kwargs={"game_id": game.id}),
+            payload,
+            format="json",
+        )
+        second = api.post(
+            reverse("api-fools-attack", kwargs={"game_id": game.id}),
+            payload,
+            format="json",
+        )
+        assert first.status_code == status.HTTP_200_OK
+        assert second.status_code == status.HTTP_400_BAD_REQUEST
+        assert TableCard.objects.filter(fools=game, attack_card=six).count() == 1
+
+    def test_state_get_sees_the_table_after_an_attack(self, api, test_user, second_user, durak_deck_36):
+        game = _table(test_user, second_user)
+        six = _card("Hearts", 6)
+        _seat(game, test_user, 1, six)
+        _seat(game, second_user, 2, _card("Hearts", 7))
+        api.force_login(test_user)
+        before = api.get(reverse("api-fools-state", kwargs={"game_id": game.id}))
+        assert before.status_code == status.HTTP_200_OK
+        assert before.data["table"] == []
+        played = api.post(
+            reverse("api-fools-attack", kwargs={"game_id": game.id}),
+            {"card_ids": [str(six.id)]},
+            format="json",
+        )
+        assert played.status_code == status.HTTP_200_OK
+        after = api.get(reverse("api-fools-state", kwargs={"game_id": game.id}))
+        assert after.status_code == status.HTTP_200_OK
+        assert after.data["runtime"]["phase"] == "build"
+        assert after.data["table"][0]["attack"]["id"] == str(six.id)
+        me = next(p for p in after.data["players"] if p["user_id"] == str(test_user.id))
+        assert six.id not in {card["id"] for card in me["hand"] or []}
+
     def test_defender_beats_a_row(self, api, test_user, second_user, durak_deck_36):
         game = _table(test_user, second_user, phase="build")
         six = _card("Hearts", 6)
@@ -525,3 +571,41 @@ class TestGameMoveAPI:
         assert game.loser_id == test_user.id
         seat = LobbyPlayer.objects.get(lobby=game.lobby, user=test_user)
         assert seat.status == "left"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_identical_attacks_posted_together_accept_only_one(
+    test_user, second_user, durak_deck_36
+):
+    """Eight copies of the same opening card must produce one 200 and seven 400s."""
+    game = _table(test_user, second_user)
+    six = _card("Hearts", 6)
+    _seat(game, test_user, 1, six)
+    _seat(game, second_user, 2, _card("Hearts", 7))
+    url = reverse("api-fools-attack", kwargs={"game_id": game.id})
+    payload = {"card_ids": [str(six.id)]}
+    barrier = threading.Barrier(8)
+    statuses: list[int] = []
+    lock = threading.Lock()
+
+    def post_attack():
+        close_old_connections()
+        client = APIClient()
+        client.force_login(test_user)
+        barrier.wait()
+        response = client.post(url, payload, format="json")
+        with lock:
+            statuses.append(response.status_code)
+        close_old_connections()
+
+    threads = [threading.Thread(target=post_attack) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert statuses.count(status.HTTP_200_OK) == 1
+    assert statuses.count(status.HTTP_400_BAD_REQUEST) == 7
+    assert 500 not in statuses
+    assert TableCard.objects.filter(fools=game, attack_card=six).count() == 1
+    assert not PlayerHand.objects.filter(fools=game, player=test_user, card=six).exists()

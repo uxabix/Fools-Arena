@@ -250,6 +250,10 @@ class TestTemplateAuth:
             "<b>": "Usernames cannot contain HTML.",
             "admin": "This username is reserved.",
             "Ad_min": "This username is reserved.",
+            "bot": "This username is reserved.",
+            "Bot_1": "This username is reserved.",
+            "bot_9": "This username is reserved.",
+            "B_o_t42": "This username is reserved.",
             "Player_One": "A user with that username already exists.",
             "ab\u200bc": "Usernames cannot contain invisible or control characters.",
         }

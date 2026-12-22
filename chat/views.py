@@ -13,6 +13,8 @@ from .models import Chat, Message
 from .services import (
     HISTORY_PAGE,
     assert_can_send_message,
+    BLOCKED_PLAYER_MESSAGE,
+    blocked_sender_ids,
     broadcast_chat_message,
     chat_folder,
     chat_list_params,
@@ -274,36 +276,52 @@ def chat_room(request, chat_id):
 
     find = " ".join((request.GET.get("find") or "").split())[:80]
     msg_list, has_older = message_page(chat, limit=HISTORY_PAGE, text=find)
+    blocked = blocked_sender_ids(request.user) if chat.is_lobby else set()
     context = _chat_page_context(
         request,
         chat=chat,
         form=form,
-        messages_list=[_message_row(message, request.user.pk) for message in msg_list],
+        messages_list=[
+            _message_row(message, request.user, chat.is_lobby, blocked)
+            for message in msg_list
+        ],
         has_older=has_older,
         find=find,
     )
     return render(request, "chat/home.html", context)
 
 
-def _message_row(message, viewer_id):
+def _message_row(message, viewer, lobby_chat, blocked_ids):
     """Describe one history line for the room template.
 
     Args:
         message: Stored message with ``sender`` loaded.
-        viewer_id: Primary key of the reader.
+        viewer: Reader.
+        lobby_chat (bool): True for the shared lobby and table chat.
+        blocked_ids: User ids this reader has blocked.
 
     Returns:
         dict: Display fields. System lines are never marked as the reader's own.
+        In a lobby chat, a blocked sender's text is replaced for this reader.
     """
     system = message.kind == Message.KIND_SYSTEM
+    content = message.content
+    if (
+        lobby_chat
+        and not system
+        and message.sender_id != viewer.pk
+        and message.sender_id in blocked_ids
+    ):
+        system = True
+        content = BLOCKED_PLAYER_MESSAGE
     return {
         "id": message.pk,
         "sender_id": message.sender_id,
         "author": "System" if system else message.sender.username,
         "profile_url": "" if system else _profile_url(message.sender),
-        "content": message.content,
-        "kind": message.kind,
-        "is_mine": (not system) and message.sender_id == viewer_id,
+        "content": content,
+        "kind": Message.KIND_SYSTEM if system else message.kind,
+        "is_mine": (not system) and message.sender_id == viewer.pk,
         "sent_at_iso": message.sent_at.isoformat(),
         "time_label": format_chat_time(message.sent_at),
     }

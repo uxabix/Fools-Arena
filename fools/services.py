@@ -26,7 +26,7 @@ from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Count, Max
 from django.utils import timezone
 
 from fools.models import (
@@ -116,6 +116,24 @@ class GameError(Exception):
 
 def _rs(game: Game) -> dict:
     return dict(game.runtime_state or {})
+
+
+def _lock_game(game: Game) -> Game:
+    """Reload ``game`` while holding a row lock for the current transaction.
+
+    Concurrent table actions then run one after another. The caller keeps
+    using the same instance, so a later response sees the committed state.
+    Must be called inside ``transaction.atomic``.
+
+    Args:
+        game: Match about to be read or changed.
+
+    Returns:
+        The same ``game`` instance, refreshed from the locked row.
+    """
+    Game.objects.select_for_update().get(pk=game.pk)
+    game.refresh_from_db()
+    return game
 
 
 def _save_rs(game: Game, **updates):
@@ -214,8 +232,14 @@ def _announce_action(game: Game, user: User, action: str, cards: list[Card] | No
 
 
 def _refresh_card_counts(game: Game):
+    counts = {
+        row["player_id"]: row["n"]
+        for row in PlayerHand.objects.filter(fools=game)
+        .values("player_id")
+        .annotate(n=Count("id"))
+    }
     for gp in game.players.all():
-        n = PlayerHand.objects.filter(fools=game, player=gp.user).count()
+        n = counts.get(gp.user_id, 0)
         if gp.cards_remaining != n:
             gp.cards_remaining = n
             gp.save(update_fields=["cards_remaining"])
@@ -380,6 +404,17 @@ def release_finished_seats(game: Game):
     Args:
         game: In-progress match, or a match that may have just ended.
     """
+    if game.status != "in_progress":
+        return
+    if GameDeck.objects.filter(fools=game).exists():
+        return
+    with transaction.atomic():
+        _lock_game(game)
+        _release_finished_seats_locked(game)
+
+
+def _release_finished_seats_locked(game: Game):
+    """Apply empty-seat rotation while the match row is already locked."""
     if game.status != "in_progress":
         return
     if GameDeck.objects.filter(fools=game).exists():
@@ -1177,6 +1212,7 @@ def rematch(game: Game, user: User) -> Game:
         GameError: When the match is still running, the caller is not the
             host, or the lobby cannot start.
     """
+    _lock_game(game)
     if game.status != "finished":
         raise GameError("This game has not finished", "state")
     lobby = game.lobby
@@ -1254,17 +1290,44 @@ def _active_game_id(lobby: Lobby) -> str | None:
     return str(g.id) if g else None
 
 
-def serialize_game(game: Game, viewer: User) -> dict:
+def _related_loaded(instance, name: str) -> bool:
+    return name in instance._state.fields_cache
+
+
+def _ensure_game_graph(game: Game) -> Game:
+    """Load trump, lobby, and settings in one query when they are not already present."""
+    if (
+        _related_loaded(game, "trump_card")
+        and _related_loaded(game, "lobby")
+        and game.trump_card is not None
+        and _related_loaded(game.trump_card, "suit")
+        and _related_loaded(game.trump_card, "rank")
+        and _related_loaded(game.lobby, "settings")
+    ):
+        return game
+    return Game.objects.select_related(
+        "trump_card__suit",
+        "trump_card__rank",
+        "lobby",
+        "lobby__settings",
+    ).get(pk=game.pk)
+
+
+def serialize_game(game: Game, viewer: User, *, refresh_counts: bool = True) -> dict:
     """Return fools state visible to ``viewer`` (only their hand is revealed).
 
     Args:
         game: Game to serialize.
         viewer: Authenticated subject; opponents see counts only.
+        refresh_counts: When true, rewrite ``cards_remaining`` from the hands.
+            A plain table read can skip that write and trust the stored counts.
 
     Returns:
         Dict with ``table``, ``runtime``, ``trump_card``, ``deck_remaining``, etc.
     """
-    _refresh_card_counts(game)
+    game = _ensure_game_graph(game)
+    if refresh_counts:
+        _refresh_card_counts(game)
     trump = game.trump_card
     rs = _rs(game)
     table = []
@@ -1298,10 +1361,17 @@ def serialize_game(game: Game, viewer: User) -> dict:
                 "hand": hand,
             }
         )
-    deck_left = GameDeck.objects.filter(fools=game).count()
-    trump_in_deck = GameDeck.objects.filter(fools=game, card_id=game.trump_card_id).exists()
-    discarded = DiscardPile.objects.filter(fools=game).select_related("card__suit", "card__rank")
-    top_discard = discarded.order_by("-position", "-id").first()
+    deck_card_ids = list(
+        GameDeck.objects.filter(fools=game).values_list("card_id", flat=True)
+    )
+    deck_left = len(deck_card_ids)
+    trump_in_deck = game.trump_card_id in deck_card_ids
+    discarded = DiscardPile.objects.filter(fools=game)
+    top_discard = (
+        discarded.select_related("card__suit", "card__rank")
+        .order_by("-position", "-id")
+        .first()
+    )
     return {
         "id": str(game.id),
         "lobby_id": str(game.lobby_id),
@@ -1401,6 +1471,7 @@ def play_attack(game: Game, user: User, card_ids: list[UUID]):
     Raises:
         GameError: On wrong phase, illegal ranks, capacity, or ownership.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1453,7 +1524,7 @@ def play_attack(game: Game, user: User, card_ids: list[UUID]):
 
     turn = _ensure_turn(game, user)
     for c in cards:
-        ph = PlayerHand.objects.get(fools=game, player=user, card=c)
+        ph = _hand_row(game, user, c)
         ph.remove_from_hand()
         tc = TableCard.objects.create(fools=game, attack_card=c)
         Move.objects.create(turn=turn, table_card=tc, action_type="attack")
@@ -1480,12 +1551,35 @@ def _cards_in_hand(game: Game, user: User, card_ids: Iterable[UUID]) -> list[Car
     return [h.card for h in hands]
 
 
+def _hand_row(game: Game, user: User, card: Card) -> PlayerHand:
+    """Return the hand row for ``card``, or a domain error if it is gone.
+
+    A concurrent move can remove the card after an earlier check. That is
+    an illegal action, not a server failure.
+    """
+    try:
+        return PlayerHand.objects.get(fools=game, player=user, card=card)
+    except PlayerHand.DoesNotExist as exc:
+        raise GameError("Invalid hand cards", "cards") from exc
+
+
+def _hand_card_by_id(game: Game, user: User, card_id: UUID) -> Card:
+    """Return the held card with ``card_id``, or a domain error if it is gone."""
+    try:
+        return PlayerHand.objects.select_related("card").get(
+            fools=game, player=user, card_id=card_id
+        ).card
+    except PlayerHand.DoesNotExist as exc:
+        raise GameError("Invalid hand cards", "cards") from exc
+
+
 @transaction.atomic
 def seal_attack(game: Game, user: User):
     """Legacy no-op: defense can start during ``build`` without a separate seal step.
 
     Kept for API compatibility.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1511,6 +1605,7 @@ def defend(game: Game, user: User, table_card_id: UUID, card_id: UUID):
     Raises:
         GameError: If the defense is illegal or row already covered.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1520,14 +1615,17 @@ def defend(game: Game, user: User, table_card_id: UUID, card_id: UUID):
         raise GameError("You are already taking the cards", "phase")
     if rs.get("phase") not in (PHASE_BUILD, PHASE_DEFEND):
         raise GameError("Not defense phase", "phase")
-    tc = TableCard.objects.select_related("attack_card").get(fools=game, id=table_card_id)
+    try:
+        tc = TableCard.objects.select_related("attack_card").get(fools=game, id=table_card_id)
+    except TableCard.DoesNotExist as exc:
+        raise GameError("No such table card", "state") from exc
     if tc.defense_card_id:
         raise GameError("Already defended", "state")
-    defense_card = PlayerHand.objects.get(fools=game, player=user, card_id=card_id).card
+    defense_card = _hand_card_by_id(game, user, card_id)
     trump = game.trump_card.suit
     if not tc.is_valid_defense(defense_card, trump):
         raise GameError("Illegal defense card", "cards")
-    ph = PlayerHand.objects.get(fools=game, player=user, card=defense_card)
+    ph = _hand_row(game, user, defense_card)
     ph.remove_from_hand()
     tc.defense_card = defense_card
     tc.save(update_fields=["defense_card"])
@@ -1559,6 +1657,7 @@ def transfer_attack(game: Game, user: User, card_ids: list[UUID]):
     Raises:
         GameError: When transfer is illegal for the rules or the position.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     settings = game.lobby.settings
@@ -1597,7 +1696,7 @@ def transfer_attack(game: Game, user: User, card_ids: list[UUID]):
     _announce_action(game, user, "transfer", cards)
     turn = _ensure_turn(game, user)
     for card in cards:
-        ph = PlayerHand.objects.get(fools=game, player=user, card=card)
+        ph = _hand_row(game, user, card)
         ph.remove_from_hand()
         table_card = TableCard.objects.create(fools=game, attack_card=card)
         Move.objects.create(turn=turn, table_card=table_card, action_type="attack")
@@ -1697,6 +1796,7 @@ def take_table(game: Game, user: User):
     Raises:
         GameError: If phase or role is wrong.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1730,6 +1830,7 @@ def pass_throw(game: Game, user: User):
     Raises:
         GameError: When this seat cannot confirm.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1765,6 +1866,7 @@ def bito(game: Game, user: User):
     Raises:
         GameError: If any row is still open or caller is not the attacker.
     """
+    _lock_game(game)
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
@@ -1804,6 +1906,7 @@ def abandon_game(game: Game, user: User) -> Game:
     Raises:
         GameError: When ``user`` is not seated.
     """
+    _lock_game(game)
     if not game.players.filter(user=user).exists():
         raise GameError("Not a player in this game", "forbidden")
     if game.status != "in_progress":
@@ -1854,6 +1957,7 @@ def surrender_game(game: Game, user: User) -> Game:
     Raises:
         GameError: When ``user`` is not seated.
     """
+    _lock_game(game)
     if not game.players.filter(user=user).exists():
         raise GameError("Not a player in this game", "forbidden")
     if game.status != "in_progress":

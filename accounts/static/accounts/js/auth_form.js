@@ -314,7 +314,11 @@
     }
     folded = value.toLowerCase();
     squashed = folded.replace(/_/g, "");
-    if (reservedNames.indexOf(folded) !== -1 || reservedNames.indexOf(squashed) !== -1) {
+    if (
+      reservedNames.indexOf(folded) !== -1 ||
+      reservedNames.indexOf(squashed) !== -1 ||
+      /^bot\d+$/.test(squashed)
+    ) {
       return "This username is reserved.";
     }
     return "";

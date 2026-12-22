@@ -62,17 +62,20 @@ class User(AbstractUser):
         if self.email is not None:
             normalized = self.email.strip().lower()
             self.email = normalized or None
-        if self._state.adding and is_reserved_username(self.username or ""):
+        if self._state.adding and not self.is_bot and is_reserved_username(self.username or ""):
             raise ValidationError({"username": "This username is reserved."})
         super().save(*args, **kwargs)
 
     def clean(self):
-        """Reject a new account that takes a reserved username.
+        """Reject a new human account that takes a reserved username.
 
         An account that already has a reserved name, such as an existing
-        ``admin`` user, can still be saved.
+        ``admin`` user, can still be saved. System bots (``is_bot=True``)
+        are allowed to use ``Bot_N`` names.
         """
         super().clean()
+        if self.is_bot:
+            return
         username = self.username or ""
         if not is_reserved_username(username):
             return

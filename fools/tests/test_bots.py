@@ -618,3 +618,29 @@ def test_cancel_bots_drops_a_pending_tick(durak_deck_36, user_factory):
     game.refresh_from_db()
     assert TableCard.objects.filter(fools=game, attack_card=six).exists()
     assert game.runtime_state["attacker_id"] == str(attacker.id)
+
+
+@pytest.mark.django_db
+def test_bot_seating_skips_case_insensitive_collisions():
+    """Bot creation skips legacy human rows that differ only by case."""
+    from django.contrib.auth import get_user_model
+    from fools.bots.seating import _new_bot, ensure_bot_pool
+
+    User = get_user_model()
+    # Simulate legacy rows created before bot-name reservation.
+    User.objects.bulk_create([
+        User(username="bot_1", email=None, is_bot=False, is_active=True),
+        User(username="bot_9", email=None, is_bot=False, is_active=True),
+    ])
+
+    pool = ensure_bot_pool()
+    assert all(bot.is_bot for bot in pool)
+    assert "Bot_1" not in {bot.username for bot in pool}
+    assert len(pool) == 7
+
+    # Fill Bot_8..Bot_N: with 7 bots already in DB, _new_bot starts at 8,
+    # skips Bot_8 (exists) and bot_9 (case-insensitive collision), and creates Bot_10.
+    extra = _new_bot()
+    assert extra.is_bot is True
+    assert extra.username == "Bot_10"
+

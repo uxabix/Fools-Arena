@@ -13,6 +13,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth.models import AnonymousUser
 
+from chat.services import hide_blocked_lobby_line
 from fools.hand_signals import accept_hand_signal, hand_signal_snapshot
 from fools.models import Game, LobbyPlayer
 
@@ -93,8 +94,22 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_discard(f"lobby_{self.lobby_id}", self.channel_name)
 
     async def fools_event(self, event):
-        """Forward channel-layer messages to the browser as JSON."""
-        await self.send_json(event["message"])
+        """Forward channel-layer messages to the browser as JSON.
+
+        A lobby chat line from someone this reader blocked is replaced
+        before it is sent. The stored message and every other reader stay
+        unchanged.
+        """
+        message = event["message"]
+        if message.get("event") == "lobby_chat" and isinstance(message.get("payload"), dict):
+            payload = await self.visible_lobby_line(message["payload"])
+            message = {**message, "payload": payload}
+        await self.send_json(message)
+
+    @database_sync_to_async
+    def visible_lobby_line(self, payload):
+        """Hide a blocked sender's lobby line from this socket's user."""
+        return hide_blocked_lobby_line(payload, self.scope["user"])
 
 
 class GameConsumer(AsyncJsonWebsocketConsumer):

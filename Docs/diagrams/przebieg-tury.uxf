@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<diagram program="umlet" version="15.1">
+  <zoom_level>10</zoom_level>
+
+  <!-- Outer Sequence Diagram Frame -->
+  <element>
+    <id>UMLFrame</id>
+    <coordinates>
+      <x>20</x>
+      <y>10</y>
+      <w>920</w>
+      <h>370</h>
+    </coordinates>
+    <panel_attributes>sd Przebieg tury gry (Django-Durak)</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <!-- Participant Headers -->
+  <element>
+    <id>UMLActor</id>
+    <coordinates>
+      <x>55</x>
+      <y>40</y>
+      <w>90</w>
+      <h>110</h>
+    </coordinates>
+    <panel_attributes>&lt;&lt;user&gt;&gt;
+: Klient A</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLActor</id>
+    <coordinates>
+      <x>215</x>
+      <y>40</y>
+      <w>90</w>
+      <h>110</h>
+    </coordinates>
+    <panel_attributes>&lt;&lt;user&gt;&gt;
+: Klient B</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>375</x>
+      <y>55</y>
+      <w>190</w>
+      <h>45</h>
+    </coordinates>
+    <panel_attributes>: Serwer
+(REST / Channels)
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>610</x>
+      <y>55</y>
+      <w>140</w>
+      <h>45</h>
+    </coordinates>
+    <panel_attributes>: PostgreSQL
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>790</x>
+      <y>55</y>
+      <w>120</w>
+      <h>45</h>
+    </coordinates>
+    <panel_attributes>: Redis
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <!-- Lifelines -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>90</x>
+      <y>135</y>
+      <w>30</w>
+      <h>235</h>
+    </coordinates>
+    <panel_attributes>lt=.</panel_attributes>
+    <additional_attributes>10.0;10.0;10.0;215.0</additional_attributes>
+  </element>
+
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>250</x>
+      <y>135</y>
+      <w>30</w>
+      <h>235</h>
+    </coordinates>
+    <panel_attributes>lt=.</panel_attributes>
+    <additional_attributes>10.0;10.0;10.0;215.0</additional_attributes>
+  </element>
+
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>460</x>
+      <y>90</y>
+      <w>30</w>
+      <h>280</h>
+    </coordinates>
+    <panel_attributes>lt=.</panel_attributes>
+    <additional_attributes>10.0;10.0;10.0;260.0</additional_attributes>
+  </element>
+
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>670</x>
+      <y>90</y>
+      <w>30</w>
+      <h>280</h>
+    </coordinates>
+    <panel_attributes>lt=.</panel_attributes>
+    <additional_attributes>10.0;10.0;10.0;260.0</additional_attributes>
+  </element>
+
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>840</x>
+      <y>90</y>
+      <w>30</w>
+      <h>280</h>
+    </coordinates>
+    <panel_attributes>lt=.</panel_attributes>
+    <additional_attributes>10.0;10.0;10.0;260.0</additional_attributes>
+  </element>
+
+  <!-- Activation Bars -->
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>93</x>
+      <y>155</y>
+      <w>14</w>
+      <h>185</h>
+    </coordinates>
+    <panel_attributes>
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>253</x>
+      <y>300</y>
+      <w>14</w>
+      <h>40</h>
+    </coordinates>
+    <panel_attributes>
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>463</x>
+      <y>160</y>
+      <w>14</w>
+      <h>165</h>
+    </coordinates>
+    <panel_attributes>
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>673</x>
+      <y>195</y>
+      <w>14</w>
+      <h>45</h>
+    </coordinates>
+    <panel_attributes>
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <element>
+    <id>UMLGeneric</id>
+    <coordinates>
+      <x>843</x>
+      <y>265</y>
+      <w>14</w>
+      <h>30</h>
+    </coordinates>
+    <panel_attributes>
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+
+  <!-- 1: Klient A -> Serwer (REST / Channels) -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>97</x>
+      <y>142</y>
+      <w>376</w>
+      <h>40</h>
+    </coordinates>
+    <panel_attributes>lt=-&gt;&gt;
+1: POST /api/fools/games/{id}/attack/</panel_attributes>
+    <additional_attributes>10.0;20.0;366.0;20.0</additional_attributes>
+  </element>
+
+  <!-- 2: Serwer -> PostgreSQL -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>467</x>
+      <y>177</y>
+      <w>216</w>
+      <h>40</h>
+    </coordinates>
+    <panel_attributes>lt=-&gt;&gt;
+2: walidacja i zapis ruchu</panel_attributes>
+    <additional_attributes>10.0;20.0;206.0;20.0</additional_attributes>
+  </element>
+
+  <!-- 3: PostgreSQL -> Serwer -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>467</x>
+      <y>212</y>
+      <w>216</w>
+      <h>50</h>
+    </coordinates>
+    <panel_attributes>lt=&lt;.
+&lt;&lt;return&gt;&gt;
+3: stan gry (OK)</panel_attributes>
+    <additional_attributes>10.0;20.0;206.0;20.0</additional_attributes>
+  </element>
+
+  <!-- 4: Serwer -> Redis -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>467</x>
+      <y>247</y>
+      <w>386</w>
+      <h>40</h>
+    </coordinates>
+    <panel_attributes>lt=-&gt;&gt;
+4: group_send("game_{id}", "game_update")</panel_attributes>
+    <additional_attributes>10.0;20.0;376.0;20.0</additional_attributes>
+  </element>
+
+  <!-- 5: Serwer -> Klient B -->
+  <element>
+    <id>Relation</id>
+    <coordinates>
+      <x>257</x>
+      <y>288</y>
+      <w>216</w>
+      <h>50</h>
+    </coordinates>
+    <panel_attributes>lt=&lt;.
+&lt;&lt;WebSocket&gt;&gt;
+5: game_update</panel_attributes>
+    <additional_attributes>10.0;20.0;206.0;20.0</additional_attributes>
+  </element>
+
+  <!-- Note in Visual Paradigm style -->
+  <element>
+    <id>UMLNote</id>
+    <coordinates>
+      <x>550</x>
+      <y>312</y>
+      <w>360</w>
+      <h>46</h>
+    </coordinates>
+    <panel_attributes>Klient A otrzymuje równolegle odpowiedź HTTP 200
+oraz zdarzenie WebSocket game_update
+bg=#7fcbf5</panel_attributes>
+    <additional_attributes/>
+  </element>
+</diagram>

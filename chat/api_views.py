@@ -18,8 +18,10 @@ from .serializers import (
 )
 from .services import (
     assert_can_send_message,
+    blocked_sender_ids,
     broadcast_chat_message,
     chat_list_params,
+    lobby_line_for_viewer,
     mark_chat_read,
     message_page,
     parse_message_id,
@@ -122,6 +124,12 @@ class ChatMessagesAPIView(generics.ListCreateAPIView):
             text=request.query_params.get("q"),
         )
         data = MessageSerializer(rows, many=True).data
+        if chat.is_lobby:
+            blocked = blocked_sender_ids(request.user)
+            data = [
+                lobby_line_for_viewer(row, request.user, blocked_ids=blocked)
+                for row in rows
+            ]
         if request.query_params.get("envelope") == "1":
             return Response({"results": data, "has_older": has_older})
         return Response(data)

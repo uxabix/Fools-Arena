@@ -514,8 +514,15 @@
 }
 
 .lobby-more[open] {
-  width: min(100%, 28rem);
+  width: 100%;
   padding-bottom: 0.85rem;
+}
+
+.lobby-more__rules {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
 }
 
 .lobby-more summary {
@@ -1167,8 +1174,17 @@
   }
 
   .lobby-more {
-    grid-column: 1;
+    grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  .lobby-more[open] {
+    justify-self: stretch;
+  }
+
+  .lobby-more__rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 1.25rem;
   }
 }
 
@@ -3872,8 +3888,12 @@ body.game-skin {
   }
 
   .game-form.lobby-create .lobby-more {
-    grid-column: 1;
+    grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  .game-form.lobby-create .lobby-more[open] {
+    justify-self: stretch;
   }
 }
 
@@ -6044,6 +6064,96 @@ body.chat-screen .chat-app .chat-jump {
   }
 }
 
+.site-header__unread {
+  display: none;
+  margin-left: auto;
+  text-decoration: none;
+}
+
+.site-header__unread:hover,
+.site-header__unread:focus {
+  text-decoration: none;
+}
+
+.site-nav-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.15rem;
+  height: 2.15rem;
+  margin-left: 0.15rem;
+  padding: 0;
+  border: 1px solid var(--game-border);
+  border-radius: 999px;
+  background: var(--game-bg);
+  color: var(--game-text);
+  cursor: pointer;
+}
+
+.site-nav-collapse:hover {
+  background: #2d3d54;
+}
+
+.site-nav-collapse:focus-visible {
+  outline: 2px solid #f0d56a;
+  outline-offset: 2px;
+}
+
+.site-nav-collapse__icon {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(0.12rem) rotate(-135deg);
+}
+
+html.nav-collapsed .site-header {
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  padding: 0.22rem 0.55rem;
+  margin: 0.35rem 0 0.65rem;
+}
+
+html.nav-collapsed .site-brand {
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+
+html.nav-collapsed .site-brand__mark {
+  width: 1.35rem;
+  height: 1.35rem;
+  font-size: 0.72rem;
+}
+
+html.nav-collapsed .site-nav,
+html.nav-collapsed .site-nav-toggle {
+  display: none !important;
+}
+
+html.nav-collapsed .site-header__unread {
+  display: inline-flex;
+}
+
+html.nav-collapsed .site-nav-collapse {
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-left: auto;
+}
+
+html.nav-collapsed .site-header__unread + .site-nav-collapse {
+  margin-left: 0;
+}
+
+html.nav-collapsed .site-nav-collapse__icon {
+  transform: translateY(-0.08rem) rotate(45deg);
+}
+
+html.nav-collapsed body.chat-screen .site-header {
+  margin-bottom: 0.4rem;
+}
+
 .site-nav-toggle {
   display: none;
 }
@@ -6170,5 +6280,20 @@ body.chat-screen .chat-app .chat-jump {
   .play-page--classic .play-opponent {
     min-width: 0 !important;
     flex: 1 1 0 !important;
+  }
+
+  .site-nav-collapse {
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-left: auto;
+  }
+
+  .site-nav-toggle {
+    margin-left: 0;
+  }
+
+  html.nav-collapsed .site-header {
+    padding: 0.15rem 0.4rem;
+    margin: 0;
   }
 }

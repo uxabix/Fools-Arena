@@ -6,6 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Fools Arena{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'fools/css/fools.css' %}?v={{ asset_css_v }}">
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem("foolsNavCollapsed") === "1") {
+            document.documentElement.classList.add("nav-collapsed");
+          }
+        } catch (err) {}
+      })();
+    </script>
     {% block extra_head %}{% endblock %}
 </head>
 <body class="game-skin{% block body_modifiers %}{% endblock %}">
@@ -15,10 +24,11 @@
                 <span class="site-brand__mark" aria-hidden="true">♠</span>
                 <span class="site-brand__text">Fools Arena</span>
             </a>
-            <button type="button" id="site-nav-toggle" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav">
-                <span class="site-nav-toggle__icon" aria-hidden="true"></span>
-                Menu
-            </button>
+            {% if user.is_authenticated and chat_unread_count %}
+            <a href="{% url 'chat:inbox' %}" class="site-header__unread" aria-label="{{ chat_unread_count }} unread chat messages">
+                <span class="chat-unread" aria-hidden="true">{{ chat_unread_label }}</span>
+            </a>
+            {% endif %}
             <nav id="site-nav" class="site-nav" aria-label="Main navigation">
                 <div class="site-nav__track">
                     {% if user.is_authenticated %}
@@ -44,6 +54,13 @@
                     {% endif %}
                 </div>
             </nav>
+            <button type="button" id="site-nav-collapse" class="site-nav-collapse" aria-expanded="true" aria-controls="site-nav" aria-label="Collapse navigation">
+                <span class="site-nav-collapse__icon" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="site-nav-toggle" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav">
+                <span class="site-nav-toggle__icon" aria-hidden="true"></span>
+                Menu
+            </button>
         </header>
 
         {% if messages %}
@@ -66,12 +83,38 @@
     <script>
       (function () {
         var button = document.getElementById("site-nav-toggle");
+        var collapseButton = document.getElementById("site-nav-collapse");
         var header = document.querySelector(".site-header");
-        if (!button || !header) return;
+        var root = document.documentElement;
+        var storageKey = "foolsNavCollapsed";
+        if (!header) return;
+
         function setOpen(open) {
+          if (!button) return;
           header.classList.toggle("is-open", open);
           button.setAttribute("aria-expanded", open ? "true" : "false");
         }
+
+        function setCollapsed(collapsed) {
+          root.classList.toggle("nav-collapsed", collapsed);
+          if (collapseButton) {
+            collapseButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            collapseButton.setAttribute("aria-label", collapsed ? "Expand navigation" : "Collapse navigation");
+          }
+          if (collapsed) setOpen(false);
+          try {
+            localStorage.setItem(storageKey, collapsed ? "1" : "0");
+          } catch (err) {}
+        }
+
+        if (collapseButton) {
+          setCollapsed(root.classList.contains("nav-collapsed"));
+          collapseButton.addEventListener("click", function () {
+            setCollapsed(!root.classList.contains("nav-collapsed"));
+          });
+        }
+
+        if (!button) return;
         button.addEventListener("click", function () {
           setOpen(!header.classList.contains("is-open"));
         });

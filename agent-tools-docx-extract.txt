@@ -1,0 +1,487 @@
+Spis treści
+1. Wstęp1
+2. Analiza istniejących rozwiązań i technologii3
+2.1. Przegląd przeglądarkowych gier wieloosobowych4
+2.2. Technologie webowe i komunikacja w czasie rzeczywistym8
+2.3. Django jako platforma do budowy aplikacji serwerowych11
+2.4. REST API i komunikacja WebSocket14
+2.5. Podsumowanie analizy16
+3. Analiza wymagań systemu18
+3.1. Charakterystyka użytkowników systemu19
+3.2. Wymagania funkcjonalne21
+3.3. Przypadki użycia23
+3.4. Wymagania niefunkcjonalne29
+4. Projekt systemu30
+4.1. Architektura systemu30
+4.2. Projekt bazy danych32
+4.3. Projekt komunikacji między komponentami systemu37
+1. Wstęp
+Przeglądarkowe gry wieloosobowe rozwijają się od połowy lat 90. XX wieku, czego jednym z pierwszych udokumentowanych przykładów jest strategia Earth: 2025 [1]. Zalety tego formatu pozostają niezmienne od momentu ich pojawienia się i przede wszystkim polegają na dostępności oraz prostocie uruchomienia – do rozpoczęcia rozgrywki wystarcza sama przeglądarka internetowa, bez konieczności pobierania i instalowania dedykowanego oprogramowania. Umożliwia to dostęp do gry zarówno z komputerów osobistych, jak i urządzeń mobilnych. Poza tym gry przeglądarkowe najczęściej realizują model „cienkiego klienta” (ang. thin client), w którym główny ciężar obliczeń spoczywa na zdalnym serwerze, co znacząco obniża wymagania po stronie użytkownika [2].
+Turowe gry karciane z synchronizacją w czasie rzeczywistym łączą rygorystyczną logikę kolejnych faz rozgrywki (takich jak faza ataku oraz obrony) z koniecznością natychmiastowej synchronizacji akcji wykonywanych przez uczestników. Pomimo wyraźnego podziału na etapy rundy, kilku graczy może podejmować działania jednocześnie, co wymaga ścisłej kontroli stanu w celu wyeliminowania zjawiska wyścigu (ang. race condition). Jednym z ważniejszych problemów w projektach tego typu jest również jawność kodu wykonywanego po stronie przeglądarki, stwarzająca ryzyko nieuprawnionego dostępu do informacji niejawnych (takich jak karty przeciwników czy zakryta talia) oraz manipulacji przebiegiem partii [3]. Z przedstawionych uwarunkowań wynika konieczność przetwarzania i weryfikacji wszystkich istotnych akcji po stronie autorytatywnego serwera. Opisane ograniczenia oraz potrzeba zapewnienia pełnej uczciwości rozgrywki uzasadniają opracowanie własnego rozwiązania, które skutecznie eliminuje wskazane zagrożenia.
+Głównym celem pracy jest zaprojektowanie i implementacja przeglądarkowej wieloosobowej gry karcianej z wykorzystaniem szkieletu programistycznego Django, interfejsu REST API oraz komunikacji w czasie rzeczywistym z wykorzystaniem protokołu WebSocket. Jako konkretną grę do realizacji wybrano klasyczną grę karcianą „Dureń”. Stworzony system umożliwia użytkownikom zarządzanie własnymi profilami, tworzenie publicznych lub prywatnych pokojów gry i dołączanie do nich, a także rozgrywanie pełnych partii w różnych wariantach reguł – dzięki możliwości określenia rozmiaru talii kart, włączenia trybu z przekładaniem kart (rozszerzającego pulę dostępnych akcji) oraz ograniczenia dorzucania kart wyłącznie do sąsiadów, przy czym wolne miejsca przy stole mogą zostać zajęte przez graczy komputerowych (boty), co pozwala również na grę jednoosobową.
+Dodatkową cechą wyróżniającą aplikację jest opcjonalna możliwość prezentowania w czasie rzeczywistym interakcji przeciwników z własną ręką – obejmujących zaznaczanie kart oraz zmianę sposobu ich sortowania (bez ujawniania ich wartości) – co wzmacnia poczucie obcowania z żywym przeciwnikiem i podnosi dynamikę rozgrywki. Interakcję pomiędzy uczestnikami uzupełnia wbudowany czat tekstowy dostępny w pokojach gry i podczas sesji oraz system wiadomości prywatnych.
+Pod względem technicznym rozwiązanie wyróżnia architektura hybrydowa, oddzielająca interfejs REST API (obsługujący żądania odczytu oraz modyfikacji stanu) od dwukierunkowej komunikacji w oparciu o protokół WebSocket [4], odpowiedzialnej za natychmiastowe dostarczanie do klientów zdarzeń zatwierdzonych na serwerze. Autorytatywny model serwerowego silnika gry gwarantuje bezpieczeństwo i spójność przebiegu partii, natomiast modularna budowa systemu ułatwia dalszą rozbudowę logiki gry oraz tworzenie kolejnych aplikacji klienckich w przyszłości. Część serwerową zrealizowano w języku Python z wykorzystaniem szkieletu Django, rozszerzenia Django REST Framework oraz biblioteki Django Channels, podczas gdy za przechowywanie danych trwałych oraz obsługę warstwy kanałów i pamięci podręcznej odpowiadają odpowiednio systemy PostgreSQL oraz Redis. Środowisko uruchomieniowe oparto na konteneryzacji Docker, a weryfikację poprawności działania logiki aplikacji zapewniono za pomocą testów automatycznych w narzędziu Pytest.
+Niniejsza praca została podzielona na osiem rozdziałów. Po wstępie, w rozdziale drugim dokonano analizy istniejących rozwiązań w obszarze przeglądarkowych gier wieloosobowych oraz uzasadniono wybór technologii zastosowanych w projekcie. Rozdział trzeci charakteryzuje użytkowników systemu, definiuje wymagania funkcjonalne i niefunkcjonalne oraz przedstawia przypadki użycia. W rozdziale czwartym szczegółowo opisano proces projektowania aplikacji, obejmujący architekturę systemu, relacyjną bazę danych, schemat komunikacji pomiędzy komponentami, interfejs użytkownika oraz kwestie bezpieczeństwa. Rozdział piąty poświęcono szczegółom implementacji części serwerowej w Django, interfejsu REST API, komunikacji w czasie rzeczywistym oraz mechaniki rozgrywki. W rozdziale szóstym przedstawiono przebieg i wyniki testów systemu. Rozdział siódmy prezentuje wygląd oraz działanie gotowej aplikacji, natomiast w rozdziale ósmym podsumowano zrealizowane prace i wskazano kluczowe kierunki dalszego rozwoju projektu.
+2. Analiza istniejących rozwiązań i technologii
+Przed rozpoczęciem projektowania i implementacji systemu dobrą praktyką jest przeanalizowanie istniejących już projektów podobnego typu pod kątem ich mocnych oraz słabych stron. Pozwoli to poprawnie określić wymagania wobec realizowanego systemu oraz kluczowe cechy wyróżniające aplikację. Drugim istotnym aspektem, który należy uwzględnić przed przystąpieniem do prac nad stworzeniem aplikacji, jest wybór najbardziej odpowiednich technologii do jej implementacji. Ignorowanie tych kroków może skutkować koniecznością gruntownej przebudowy dużych części oprogramowania w fazie realizacji.
+2.1. Przegląd przeglądarkowych gier wieloosobowych
+Obecnie dostępnych jest wiele platform oferujących sieciowe gry wieloosobowe, w tym gry karciane działające w przeglądarce. Rozwiązania te zapewniają podstawową funkcjonalność, taką jak rozgrywka w czasie rzeczywistym, która stała się już standardem. Często jednak możliwości modyfikacji zasad gry są ograniczone, co zmniejsza elastyczność systemu. Funkcje komunikacji między graczami również bywają okrojone – w znacznej części dostępnych rozwiązań brakuje nawet podstawowych narzędzi, takich jak czat w trakcie partii. Dodatkowo interfejs użytkownika nierzadko jest przestarzały lub mało intuicyjny, co negatywnie wpływa na doświadczenie użytkownika i zniechęca do korzystania z serwisu. W rezultacie wiele systemów skupia się wyłącznie na podstawowym przebiegu rozgrywki, oferując niewielkie możliwości rozbudowy.
+Jako pierwszy przykład istniejącego rozwiązania wybrano platformę Board Game Arena. Jest to popularny serwis oferujący szeroki wybór gier planszowych i karcianych działających w przeglądarce. System umożliwia rozgrywkę w czasie rzeczywistym oraz obsługuje dużą liczbę użytkowników. Mimo swojej rozbudowanej funkcjonalności platforma cechuje się jednak pewnymi ograniczeniami. Interfejs użytkownika jest złożony i nie zawsze intuicyjny, szczególnie poza głównym widokiem rozgrywki. Można również zauważyć nierówny poziom jakości implementacji poszczególnych tytułów – część z nich jest bardzo dobrze dopracowana, natomiast inne oferują jedynie uproszczoną funkcjonalność.
+Rys. 2.1. Widok strony głównej gry Texas Hold’em na platformie Board Game Arena [5]
+Kolejnym analizowanym rozwiązaniem udostępniającym wieloosobowe gry przeglądarkowe jest znana w Polsce platforma Kurnik. Główną zaletą serwisu jest to, że wszystkie jego funkcje są udostępniane bez pobierania jakichkolwiek opłat. Dodatkowo do wyboru dostępnych jest 28 różnych gier, w tym klasyczny „Dureń”. Interfejs użytkownika platformy jest jednak wyraźnie przestarzały, dostęp do części funkcjonalności nie jest intuicyjny, a możliwości dopasowania ustawień i wariantów reguł poszczególnych gier są mocno ograniczone.
+Rys. 2.2. Widok rozgrywki w grze „Dureń” na platformie Kurnik.pl [6]
+Trzecim popularnym projektem jest platforma PlayingCards.io. Oprócz dostępnej w serwisie oficjalnej listy gier, stworzonych przez jego autorów, udostępnia ona również elastyczny edytor do tworzenia własnych gier, co w teorii pozwala zagrać w dowolną grę karcianą lub planszową. Istnieje także lista gier społecznościowych, w której można znaleźć bardziej zaawansowane projekty w porównaniu z oficjalnym katalogiem. Ta uniwersalność stanowi jednak jednocześnie jedną z najpoważniejszych wad platformy – większość użytkowników nie jest zainteresowana tworzeniem gry od podstaw przed rozpoczęciem partii, tym bardziej przy użyciu nieznanego narzędzia. Lista gotowych gier, nawet po uwzględnieniu pozycji społecznościowych, jest bardzo ograniczona i nie zawiera nawet tak klasycznej gry jak poker. Kolejną wadą, wynikającą z charakteru wirtualnej piaskownicy, jest brak ścisłego egzekwowania reguł – platforma nie oferuje mechanizmów walidacji zasad gry po stronie serwera, pozwalając każdemu uczestnikowi w dowolny sposób przemieszczać obiekty na stole. Brakuje również publicznej listy dostępnych pokojów gier oraz wbudowanych narzędzi komunikacji między graczami.
+Rys. 2.3. Widok rozgrywki w szachy na platformie PlayingCards.io [7]
+Ostatnim wybranym projektem jest Poker Now, który udostępnia rozbudowane opcje rozgrywki w pokera oraz komunikacji między uczestnikami. Platforma pozwala zagrać nie tylko w najpopularniejszą odmianę Texas Hold’em, lecz także w cztery warianty gry Omaha. Możliwości personalizacji ustawień stołu oraz jego wyglądu są szerokie. Oprócz standardowego czatu tekstowego serwis oferuje również komunikację głosową, a nawet wideo, co jest rzadko spotykaną funkcjonalnością w projektach tego typu. Słabą stroną tej platformy jest natomiast brak możliwości dodawania przeciwników komputerowych (botów), co uniemożliwia rozpoczęcie partii przy niepełnym składzie graczy.
+Rys. 2.4. Widok rozgrywki w grze „Texas Hold’em” na platformie Poker Now [8]
+Z przeprowadzonej analizy wynika, że dostępne rozwiązania albo cierpią na przestarzały i niespójny interfejs użytkownika, albo nakładają istotne ograniczenia w zakresie konfiguracji reguł, walidacji przebiegu partii po stronie serwera oraz obsługi graczy komputerowych. Na tej podstawie zidentyfikowano potrzebę zaprojektowania nowoczesnego i spójnego systemu, który zapewnia intuicyjny interfejs użytkownika, wysoką ergonomię obsługi oraz ścisłą kontrolę zasad rozgrywki przez autorytatywny serwer. Zasadniczym założeniem projektu jest również modularna architektura umożliwiająca elastyczną konfigurację wariantów gry, uzupełnianie wolnych miejsc przez boty oraz łatwą rozbudowę systemu o nowe reguły i usługi w przyszłości.
+Tabela 2.1. Porównanie wybranych platform przeglądarkowych gier karcianych oraz projektowanego systemu
+Kryterium porównawcze
+Board Game Arena
+Kurnik.pl
+PlayingCards.io
+Poker Now
+Projektowany system
+Rozgrywka w czasie rzeczywistym
+Tak
+Tak
+Tak
+Tak
+Tak
+Weryfikacja reguł po stronie serwera
+Tak
+Tak
+Nie
+Tak
+Tak
+Elastyczna konfiguracja zasad gry
+Częściowo
+Nie
+Tak (edytor)
+Tak
+Tak
+Obsługa graczy komputerowych (botów)
+Tak
+Nie
+Nie
+Nie
+Tak
+Wbudowany czat dla graczy
+Tak
+Tak
+Nie
+Tak
+Tak
+Nowoczesny i lekki interfejs użytkownika
+Częściowo
+Nie
+Tak
+Tak
+Tak
+2.2. Technologie webowe i komunikacja w czasie rzeczywistym
+W projektowaniu warstwy prezentacji współczesnych aplikacji webowych wyróżnia się dwa główne podejścia do generowania interfejsu użytkownika: renderowanie po stronie serwera – SSR (ang. Server-Side Rendering) oraz renderowanie po stronie klienta – CSR (ang. Client-Side Rendering). Pierwsza strategia polega na kompletnym budowaniu dokumentu HTML po stronie serwera i przesyłaniu gotowego widoku do przeglądarki. Rozwiązanie to upraszcza strukturę projektu oraz zmniejsza obciążenie obliczeniowe urządzeń końcowych, jednak nie sprawdza się w dynamicznych grach wieloosobowych, ponieważ każda zmiana stanu rozgrywki wymagałaby ponownego wygenerowania widoku i pełnego przeładowania strony. Z kolei podejście CSR zakłada przesłanie do przeglądarki jedynie szkieletu dokumentu, natomiast właściwe dane pobierane są asynchronicznie za pomocą zapytań do interfejsu API. Strategia ta stanowi fundament aplikacji typu SPA (ang. Single-Page Application), w których serwer pełni wyłącznie rolę dostawcy danych w formacie JSON, lecz wiąże się z koniecznością utrzymywania dwóch oddzielnych baz kodu, konfiguracji narzędzi budujących oraz duplikowania logiki routingu.
+Z tego względu w projektowanym systemie zastosowano architekturę hybrydową łączącą zalety obu podejść. W przypadku widoków statycznych oraz formularzy wymagających prostej obsługi (takich jak rejestracja, logowanie czy profil użytkownika) serwer zwraca gotowe dokumenty HTML. Natomiast dla ekranów dynamicznych – listy dostępnych pokoi, poczekalni oraz samego stołu gry – serwer dostarcza lekki szkielet widoku, a właściwe dane pobierane są po stronie klienta w formacie JSON za pośrednictwem REST API. Pozwala to na płynną aktualizację interfejsu bez przeładowywania strony, a jednocześnie utrzymuje warstwę serwerową w pełni otwartą na ewentualne dołączenie w przyszłości dedykowanego klienta SPA (np. w technologii React) lub aplikacji mobilnej.
+Kluczowym wyzwaniem technicznym w realizacji wieloosobowej gry przeglądarkowej są ograniczenia klasycznego protokołu HTTP, który działa wyłącznie w modelu żądanie–odpowiedź (ang. request–response), zawsze inicjowanym przez klienta. Oznacza to, że serwer nie może samodzielnie zainicjować połączenia, aby natychmiast powiadomić pozostałych graczy o ruchu wykonanym przez przeciwnika. W celu rozwiązania tego problemu analizie poddano cztery główne techniki komunikacji w czasie rzeczywistym:
+Short Polling – najprostszy mechanizm polegający na cyklicznym wysyłaniu przez klienta zapytań HTTP w stałych odstępach czasu. Przy długich interwałach opóźnienia w aktualizacji stanu gry są zbyt duże, natomiast zwiększenie częstotliwości odpytywania generuje nadmiarowe obciążenie sieci i serwera pustymi odpowiedziami.
+Long Polling – modyfikacja polegająca na przetrzymywaniu otwartego żądania HTTP przez serwer do momentu wystąpienia nowego zdarzenia lub przekroczenia limitu czasu. Rozwiązanie to skraca czas reakcji w porównaniu do Short Polling, jednak nadal generuje znaczny narzut związany z ciągłym ponawianiem połączeń i przesyłaniem rozbudowanych nagłówków HTTP.
+Server-Sent Events (SSE) – standard wchodzący w skład specyfikacji HTML5, umożliwiający utrzymanie stałego jednokierunkowego strumienia zdarzeń z serwera do przeglądarki ponad protokołem HTTP, wraz z wbudowanym mechanizmem automatycznego wznawiania połączenia [9]. Jego głównym ograniczeniem w grach wieloosobowych jest jednokierunkowość, co wymusza obsługę akcji gracza osobnym kanałem żądań HTTP.
+WebSocket – protokół zapewniający pełną, dwukierunkową (ang. full-duplex) komunikację ponad pojedynczym połączeniem TCP po uprzednim uzgodnieniu połączenia przez HTTP (ang. HTTP handshake) [4]. Po nawiązaniu sesji dane przesyłane są w postaci lekkich ramek tekstowych lub binarnych o minimalnym narzucie nagłówka (od 2 bajtów), co zapewnia bardzo niskie opóźnienia [4].
+Porównanie omówionych mechanizmów komunikacji zestawiono w tabeli 2.2. Przeprowadzona analiza wskazuje, że najbardziej odpowiednim rozwiązaniem do synchronizacji zdarzeń w czasie rzeczywistym w projektowanym systemie jest protokół WebSocket.
+Tabela 2.2. Porównanie technik komunikacji w czasie rzeczywistym w aplikacjach webowych [4, 9]
+Kryterium
+Short Polling
+Long Polling
+Server-Sent Events (SSE)
+WebSocket
+Kierunek komunikacji
+Jednokierunkowy (inicjuje klient)
+Jednokierunkowy (inicjuje klient)
+Jednokierunkowy (serwer → klient)
+Dwukierunkowy (full-duplex)
+Protokół transportowy
+HTTP (cykliczne połączenia)
+HTTP (przetrzymywane żądanie)
+HTTP (stały strumień tekstowy)
+TCP (po HTTP handshake)
+Narzut nagłówków
+Bardzo wysoki (przy każdym żądaniu)
+Wysoki (przy każdym odnowieniu)
+Niski (po nawiązaniu strumienia)
+Minimalny (ramki od 2 bajtów)
+Opóźnienie dostarczania
+Wysokie (zależne od interwału)
+Niskie
+Niskie
+Niskie
+Przydatność w grach wieloosobowych
+Niska
+Umiarkowana
+Umiarkowana (wymaga osobnego kanału wysyłania)
+Wysoka
+Znaczącym elementem architektury jest również warstwa przechowywania danych. W systemach webowych stosuje się przede wszystkim relacyjne bazy danych (SQL) oraz nierelacyjne bazy NoSQL. Rozwiązania NoSQL ułatwiają wczesne prototypowanie dzięki elastyczności schematu oraz upraszczają skalowanie horyzontalne, jednak zazwyczaj rezygnują z pełnych gwarancji transakcyjnych na rzecz spójności ostatecznej. W karcianej grze wieloosobowej kluczowe jest zachowanie atomowości operacji – pełne wsparcie dla transakcji ACID oraz blokowania rekordów skutecznie zapobiega zjawisku wyścigu (ang. race condition) przy jednoczesnych żądaniach graczy, co mogłoby prowadzić do duplikacji lub utraty kart. Z tego powodu zdecydowano się na relacyjny paradygmat bazy danych.
+Spośród popularnych relacyjnych systemów zarządzania bazą danych (PostgreSQL, Microsoft SQL Server, Oracle Database oraz SQLite) wybrano PostgreSQL. W przeciwieństwie do SQLite, który blokuje całą bazę podczas operacji zapisu i nie nadaje się do współbieżnego dostępu wielu użytkowników, PostgreSQL zapewnia zaawansowaną wielowersyjną kontrolę współbieżności (MVCC) oraz pełną izolację transakcji [11]. Jednocześnie jest to oprogramowanie całkowicie otwarte (udostępniane na licencji PostgreSQL License), pozbawione ograniczeń licencyjnych typowych dla komercyjnych systemów takich jak Oracle Database czy Microsoft SQL Server. Dodatkowym atutem jest ugruntowana pozycja lidera popularności wśród profesjonalnych programistów według raportu Stack Overflow Developer Survey 2025 [10].
+Uzupełnieniem relacyjnej bazy danych w systemie czasu rzeczywistego jest magazyn działający w pamięci operacyjnej (ang. in-memory), w roli którego wykorzystano Redis. Pełni on w architekturze dwie kluczowe funkcje: brokera komunikatów w modelu publikacja–subskrypcja (ang. Publish/Subscribe) dla warstwy kanałów WebSocket oraz szybkiej pamięci podręcznej z automatycznym czasem wygasania kluczy (TTL) [12]. Przechowywanie stanu połączeń WebSocket wyłącznie w lokalnej pamięci pojedynczego procesu serwera uniemożliwiłoby rozsyłanie powiadomień pomiędzy użytkownikami obsługiwanymi przez różne procesy robocze aplikacji. Zastosowanie zewnętrznego pośrednika w pamięci operacyjnej eliminuje to ograniczenie, a jednocześnie odciąża bazę PostgreSQL z zapisu krótkotrwałych danych o wysokiej częstotliwości zmian, takich jak liczniki ograniczenia liczby zapytań (ang. rate limiting) czy ulotne sygnały interfejsu. W porównaniu do prostych systemów pamięci podręcznej (np. Memcached), które nie oferują wbudowanego mechanizmu Publish/Subscribe, oraz rozbudowanych brokerów kolejek (np. RabbitMQ czy Apache Kafka), które są nadmiarowe pod względem złożoności konfiguracji i nie zastępują lekkiej pamięci klucz–wartość, Redis pozwala zrealizować oba zadania w ramach jednego spójnego narzędzia.
+Podsumowując przeprowadzoną analizę technologii webowych, dla projektowanej aplikacji najbardziej uzasadnione jest połączenie hybrydowego modelu renderowania (szkielety stron po stronie serwera oraz dynamiczna aktualizacja widoku z danych JSON), dwukierunkowego protokołu WebSocket do natychmiastowej synchronizacji zdarzeń oraz dwupoziomowej warstwy danych opartej na relacyjnej bazie PostgreSQL i systemie Redis w roli pamięci podręcznej oraz warstwy kanałów. Wybór ten stanowi podstawę do doboru odpowiedniego szkieletu programistycznego po stronie serwera, co zostało omówione w kolejnym podrozdziale.
+2.3. Django jako platforma do budowy aplikacji serwerowych
+W doborze platformy oraz szkieletu programistycznego do implementacji warstwy serwerowej systemu uwzględniono wnioski z analizy technologii przeprowadzonej w podrozdziale 2.2. Rozważono wykorzystanie dojrzałych środowisk serwerowych, takich jak Java (Spring Boot), .NET (ASP.NET Core) oraz Python. Platformy Java oraz .NET oferują rozbudowane ekosystemy korporacyjne, silne typowanie oraz wysoką wydajność, jednak wiążą się z większym narzutem konfiguracyjnym i bardziej rozbudowaną strukturą początkową aplikacji. Na wybór języka Python wpłynęły przede wszystkim jego niski próg wejścia, zwięzłość składni sprzyjająca szybkiemu prototypowaniu logiki rozgrywki, bogaty zestaw bibliotek webowych, a także wcześniejsza praktyka autora zdobyta podczas zajęć dydaktycznych oraz realizacji własnych projektów.
+W ramach ekosystemu języka Python analizie poddano trzy najpopularniejsze rozwiązania do tworzenia aplikacji serwerowych: FastAPI, Flask oraz Django. Szkielety FastAPI oraz Flask należą do kategorii tzw. mikroframeworków (lekkich szkieletów programistycznych), które udostępniają wyłącznie podstawowe mechanizmy obsługi żądań HTTP, nie narzucając struktury projektu ani dodatkowych komponentów. FastAPI jest nowoczesnym rozwiązaniem zorientowanym na asynchroniczność i wysoką wydajność budowy interfejsów API, jednak nie zawiera wbudowanego mechanizmu mapowania obiektowo-relacyjnego (ORM), panelu administracyjnego, obsługi sesji ani narzędzi do renderowania szablonów po stronie serwera [16]. Przy przyjętej w projekcie architekturze hybrydowej (opisanej w podrozdziale 2.2) wymagałoby to ręcznego doboru i integracji wielu bibliotek zewnętrznych, zwiększając ryzyko konfliktów zależności. Flask jest z kolei rozwiązaniem domyślnie synchronicznym; posiada wprawdzie wbudowany silnik szablonów oraz obsługę sesji, lecz brakuje w nim gotowego systemu uwierzytelniania, panelu administracyjnego, wbudowanego ORM wraz z systemem migracji, a także domyślnych mechanizmów walidacji formularzy i ochrony przed atakami CSRF czy SQL Injection [17].
+Na tle powyższych alternatyw wybrano Django, rozwijany zgodnie z filozofią „wszystko w zestawie” (ang. batteries-included) [13]. Szkielet ten dostarcza kompletny zestaw zintegrowanych komponentów już w podstawowej instalacji, co ogranicza liczbę zewnętrznych zależności i ułatwia długoterminowe utrzymanie kodu. Porównanie kluczowych cech rozważanych szkieletów języka Python zestawiono w tabeli 2.3.
+Tabela 2.3. Porównanie wybranych szkieletów programistycznych języka Python [13, 15, 16, 17]
+Kryterium
+Django
+FastAPI
+Flask
+Typ szkieletu
+Pełny (batteries-included)
+Mikroframework (API)
+Mikroframework (ogólny)
+Wbudowany ORM i migracje
+Tak
+Nie
+Nie
+Panel administracyjny i uwierzytelnianie
+Tak (wbudowane)
+Wymaga własnej implementacji
+Wymaga rozszerzeń
+Szablony HTML i obsługa sesji
+Tak (wbudowane)
+Nie (wymaga dodatkowej konfiguracji)
+Tak (podstawowe)
+Wbudowana ochrona (CSRF, XSS, SQLi)
+Tak (domyślna)
+Częściowa (głównie walidacja danych)
+Podstawowa (wymaga rozszerzeń)
+Obsługa ASGI i WebSocket
+Wymaga rozszerzeń
+Tak (natywne ASGI)
+Wymaga rozszerzeń
+Kluczowymi mechanizmami architektonicznymi Django, szczególnie istotnymi z perspektywy wieloosobowej gry karcianej, są: wzorzec projektowy MVT (ang. Model–View–Template), modułowość (Django Apps), warstwa Django ORM oraz wbudowany system bezpieczeństwa i uwierzytelniania [18]. Wzorzec MVT zapewnia wyraźne oddzielenie struktury danych od logiki przetwarzania żądań oraz warstwy prezentacji. Modułowość umożliwia z kolei podział systemu na niezależne aplikacje dziedzinowe (takie jak obsługa kont użytkowników, moduł czatu oraz silnik rozgrywki), co porządkuje strukturę kodu i wyznacza ścisłe granice odpowiedzialności. Warstwa Django ORM pozwala operować na relacyjnej bazie danych na poziomie modeli obiektowych zamiast ręcznego pisania zapytań SQL, automatycznie zarządza migracjami schematu, a także wspiera transakcje atomowe i blokowanie rekordów (ang. row-level locking), niezbędne do przeciwdziałania warunkom wyścigu podczas jednoczesnych ruchów graczy. Istotną zaletą jest również uwierzytelnianie oparte na sesjach (ang. Session Authentication), które stanowi jednolity mechanizm identyfikacji użytkownika działający równocześnie dla klasycznych widoków HTML, zapytań REST API oraz połączeń WebSocket, wspierany przez domyślne zabezpieczenia przed atakami CSRF, XSS oraz SQL Injection [18].
+Istotnym zagadnieniem przy wyborze Django dla aplikacji czasu rzeczywistego jest model komunikacji z serwerem WWW. Historycznie szkielet ten wykorzystywał wyłącznie synchroniczny interfejs WSGI (ang. Web Server Gateway Interface), zaprojektowany dla krótkotrwałego cyklu „żądanie HTTP – odpowiedź”. W modelu tym pojedynczy wątek lub proces roboczy jest blokowany na czas obsługi jednego żądania, co ogranicza współbieżność operacji wejścia-wyjścia i uniemożliwia utrzymywanie długotrwałych, dwukierunkowych połączeń wymaganych przez protokół WebSocket. Od wersji 3.0 Django wprowadziło jednak natywną obsługę standardu ASGI (ang. Asynchronous Server Gateway Interface), pozwalającego na asynchroniczne przetwarzanie żądań oraz obsługę wielu współbieżnych połączeń w obrębie jednego procesu [14]. Uzupełnieniem tej architektury jest biblioteka Django Channels, która rozszerza obsługę ASGI o gniazda WebSocket oraz warstwę kanałów (opartą na omówionym w podrozdziale 2.2 systemie Redis), umożliwiając obsługę komunikacji w czasie rzeczywistym równolegle z klasycznym ruchem HTTP [15].
+Podsumowując, wybór szkieletu Django wraz z rozszerzeniem Django Channels zapewnia spójne środowisko serwerowe łączące dojrzałe narzędzia do obsługi relacyjnej bazy danych i bezpieczeństwa z nowoczesną obsługą komunikacji asynchronicznej. Sposób wykorzystania tej platformy do budowy warstwy komunikacyjnej w oparciu o REST API oraz protokół WebSocket został szczegółowo omówiony w kolejnym podrozdziale.
+2.4. REST API i komunikacja WebSocket
+Specyfika implementowanego systemu wymaga podziału procesu wymiany danych pomiędzy częścią kliencką, a serwerem na dwa osobne względem charakterystyki strumienie: natychmiastowe powiadomienia o zdarzeniach zachodzących przy stole oraz transakcyjne i konfiguracyjne operacje żądania wykonania ruchu wymagające jednoznacznej walidacji i potwierdzenia. Z tego względu w projektowanym systemie zastosowano podejście hybrydowe, łączące styl architektoniczny REST z dwukierunkowym protokołem WebSocket.
+Styl architektoniczny REST (ang. Representational State Transfer), zdefiniowany przez Roya Fieldinga, opiera się na zestawie ograniczeń projektowych wykorzystujących standardowy protokół komunikacyjny [19]. Jego kluczowymi założeniami są podział na klienta i serwer, bezstanowość (ang. statelessness) – oznaczająca, że każde żądanie musi zawierać komplet informacji niezbędnych do jego przetworzenia – oraz jednolity interfejs (ang. uniform interface) [19]. W praktyce, przy implementacji interfejsów REST w oparciu o protokół HTTP, zasoby systemu identyfikowane są za pomocą jednoznacznych adresów URI, a operacje na nich odwzorowywane są na standardowe metody tego protokołu: GET (odczyt stanu), POST (utworzenie zasobu lub wywołanie akcji), PUT/PATCH (modyfikacja) oraz DELETE (usunięcie) [22]. Jako format wymiany danych powszechnie stosuje się lekki i czytelny standard JSON (ang. JavaScript Object Notation).
+Na etapie analizy rozważano również alternatywne podejścia do budowy interfejsów programistycznych, takie jak GraphQL oraz gRPC. GraphQL umożliwia klientowi precyzyjne definiowanie struktury pobieranych danych w pojedynczym zapytaniu, co eliminuje problem nadmiarowego lub niedostatecznego pobierania informacji (ang. over-fetching i under-fetching) [20]. W kontekście gry karcianej elastyczność ta wprowadza jednak zbędną złożoność po stronie serwera (konieczność zabezpieczania przed kosztownymi, zagnieżdżonymi zapytaniami) oraz utrudnia stosowanie prostych mechanizmów buforowania. Z kolei gRPC, oparty na binarnym formacie Protocol Buffers i protokole HTTP/2, zapewnia bardzo wysoką wydajność w komunikacji między mikroserwisami, lecz nie jest natywnie obsługiwany przez przeglądarki internetowe bez pośredniczącej warstwy translacji (gRPC-Web) [23]. W rezultacie interfejs REST API okazał się rozwiązaniem najbardziej adekwatnym, zapewniającym pełną kompatybilność z przeglądarkami oraz prostotę integracji.
+Do implementacji interfejsu REST w środowisku Django wybrano rozszerzenie Django REST Framework (DRF). Biblioteka ta ściśle integruje się z warstwą Django ORM, oferując mechanizm serializatorów odpowiedzialnych za konwersję złożonych struktur obiektowych do formatu JSON oraz za walidację danych wejściowych [21]. Istotnym argumentem przemawiającym za DRF jest również wsparcie dla uwierzytelniania opartego na sesjach (ang. Session Authentication) [21]. Pozwala ono wykorzystać ten sam mechanizm identyfikacji użytkownika i ochrony przed atakami CSRF zarówno dla klasycznych widoków HTML, zapytań REST API, jak i połączeń WebSocket, bez konieczności wdrażania oddzielnej infrastruktury tokenów JWT.
+Zastosowanie wyłącznie interfejsu REST jednak nie jest wystarczające do zapewnienia płynnej rozgrywki w czasie rzeczywistym, ponieważ protokół HTTP nie pozwala serwerowi na samodzielne zainicjowanie transmisji do klienta. Z kolei oparcie całej komunikacji wyłącznie na protokole WebSocket utrudniałoby obsługę błędów walidacji ruchów oraz kontrolę dostępu do danych niejawnych. W wieloosobowej grze karcianej stan partii zawiera informacje ukryte (karty na rękach przeciwników oraz kolejność kart w zakrytej talii). Bezpośrednie rozgłaszanie pełnego obiektu stanu gry przez gniazdo WebSocket do wszystkich uczestników pokoju wymagałoby generowania i wysyłania odrębnego, spersonalizowanego komunikatu dla każdego gracza osobno, co komplikuje logikę warstwy kanałów.
+Aby wyeliminować powyższe ograniczenia, w projektowanym systemie przyjęto wyraźny podział odpowiedzialności pomiędzy oba kanały komunikacji:
+Kanał poleceń i odczytu stanu: wszystkie akcje zmieniające stan systemu – takie jak utworzenie i konfiguracja pokoju, dołączenie do rozgrywki czy wykonanie ruchu przy stole (atak, obrona, przełożenie, dobranie kart) – realizowane są jako transakcyjne żądania HTTP POST. Pozwala to na jednoznaczną walidację reguł po stronie serwera oraz zwrócenie czytelnego kodu odpowiedzi HTTP (np. 200 OK, 400 Bad Request przy niedozwolonym ruchu lub 403 Forbidden przy braku uprawnień). Za pośrednictwem zapytań HTTP GET klient pobiera również spersonalizowany obraz stołu, w którym karty przeciwników są zamaskowane po stronie serwera.
+Kanał powiadomień i zdarzeń ulotnych (WebSocket / Django Channels): połączenie WebSocket służy jako lekka szyna powiadomień w czasie rzeczywistym. Po zatwierdzeniu transakcji w bazie danych serwer rozgłasza do grupy subskrybentów pokoju (za pośrednictwem brokera Redis) krótki sygnał informujący o zmianie stanu partii, po otrzymaniu którego klienci pobierają aktualny, spersonalizowany widok stołu przez REST API. Dodatkowo protokół WebSocket obsługuje wymianę wiadomości czatu na żywo oraz przesyłanie ulotnych sygnałów interfejsu użytkownika (np. wskazania zaznaczonych kart w ręce gracza), które nie wymagają trwałego zapisu w relacyjnej bazie danych.
+Zestawienie ról oraz kluczowych właściwości obu mechanizmów komunikacji w projektowanej architekturze przedstawiono w tabeli 2.4.
+Tabela 2.4. Podział odpowiedzialności pomiędzy REST API a protokołem WebSocket w systemie
+Kryterium
+REST API (HTTP + JSON)
+WebSocket (Django Channels)
+Inicjator i kierunek
+klient ↔ serwer (inicjuje klient)
+klient ↔ serwer (full-duplex)
+Charakter komunikacji
+synchroniczne żądanie–odpowiedź, bezstanowe
+stałe połączenie sesyjne, zdarzeniowe
+Główna rola w systemie
+wykonywanie komend, walidacja reguł oraz pobieranie spersonalizowanego stanu gry
+natychmiastowe powiadomienia o zmianach, czat oraz ulotne sygnały interfejsu
+Obsługa błędów
+jawne kody statusu HTTP (400, 401, 403, 429) i komunikaty walidacji
+kody zamknięcia gniazda (np. 4401, 4403) oraz komunikaty zdarzeń
+Przykłady użycia
+utworzenie pokoju, zagranie karty, pobranie widoku ręki i stołu
+sygnał aktualizacji partii, wiadomości w pokoju, podświetlenie kart w ręce
+Połączenie interfejsu REST API z komunikacją WebSocket pozwala zachować spójność i bezpieczeństwo danych typowe dla transakcyjnych aplikacji webowych, przy jednoczesnym zapewnieniu niskich opóźnień charakterystycznych dla gier wieloosobowych czasu rzeczywistego.
+2.5. Podsumowanie analizy
+Przeprowadzona w niniejszym rozdziale analiza istniejących rozwiązań rynkowych oraz dostępnych technologii webowych pozwoliła zidentyfikować kluczowe wymagania architektoniczne oraz określić optymalny stos technologiczny do budowy wieloosobowej gry karcianej.
+Przegląd istniejących platform przeglądarkowych w podrozdziale 2.1 wykazał, że dostępne na rynku rozwiązania oferują zróżnicowane podejścia do organizacji rozgrywki – od rozbudowanych portali wielotytułowych, po wyspecjalizowane serwisy dedykowane pojedynczym grom. Wspólnym ograniczeniem analizowanych systemów jest ich zamknięty kod źródłowy, brak możliwości swobodnej modyfikacji wariantów reguł przez użytkowników oraz – w przypadku części starszych wdrożeń – przestarzały interfejs lub ograniczone wsparcie dla rozgrywki z graczami komputerowymi. Potwierdza to zasadność zaprojektowania autorskiego systemu o otwartej i modułowej architekturze, łączącego intuicyjną obsługę w przeglądarce z pełną kontrolą przebiegu partii po stronie serwera.
+Analiza technologii webowych oraz modeli komunikacji (podrozdział 2.2) wykazała, że najbardziej uzasadnionym rozwiązaniem dla warstwy prezentacji jest architektura hybrydowa, łącząca renderowanie szkieletów widoków po stronie serwera z dynamiczną aktualizacją stanu rozgrywki po stronie klienta przy użyciu danych w formacie JSON. W zakresie wymiany informacji w czasie rzeczywistym porównanie technik odpytywania (Short Polling, Long Polling), strumieniowania SSE oraz protokołu WebSocket jednoznacznie wskazało na przewagę gniazd WebSocket, oferujących dwukierunkową komunikację przy minimalnym narzucie nagłówków [4, 9]. W warstwie przechowywania danych wykazano natomiast konieczność zastosowania dwupoziomowego modelu: relacyjnej bazy danych PostgreSQL (gwarantującej atomowość transakcji ACID i izolację współbieżnego dostępu) uzupełnionej o magazyn w pamięci operacyjnej Redis, pełniący funkcję brokera wiadomości oraz szybkiej pamięci podręcznej [11, 12].
+Na podstawie przeglądu szkieletów programistycznych języka Python przeprowadzonego w podrozdziale 2.3, do implementacji części serwerowej wybrano platformę Django wraz z rozszerzeniami Django REST Framework oraz Django Channels. Wybór ten wynika z połączenia dojrzałego ekosystemu narzędziowego (wbudowanego ORM, systemu migracji, obsługi sesji i domyślnych mechanizmów ochrony przed atakami CSRF, XSS oraz SQL Injection) ze wsparciem dla standardu ASGI, umożliwiającym równoległą obsługę klasycznego ruchu HTTP i połączeń WebSocket [14, 15, 18]. Z kolei rozdzielenie ról pomiędzy REST API a WebSocket (podrozdział 2.4) zapewnia ścisłą walidację każdego ruchu przy stole oraz skuteczną izolację informacji niejawnych.
+Kompletne zestawienie technologii wybranych do realizacji poszczególnych warstw projektowanego systemu przedstawiono w tabeli 2.5.
+Tabela 2.5. Zestawienie wybranego stosu technologicznego projektowanego systemu
+Warstwa systemu
+Wybrana technologia
+Główna rola i uzasadnienie wyboru
+Warstwa prezentacji (klient)
+Szablony Django (HTML5, CSS3) + JavaScript
+Architektura hybrydowa (SSR/CSR); lekki interfejs przeglądarkowy bez narzutu utrzymywania oddzielnego projektu SPA
+Logika serwerowa i API
+Python + Django (ASGI) + Django REST Framework
+Autorytatywny silnik reguł gry, obsługa sesji, uwierzytelnianie, serializacja danych oraz transakcyjny interfejs poleceń
+Komunikacja w czasie rzeczywistym
+Protokół WebSocket + Django Channels
+Dwukierunkowa wymiana zdarzeń o niskim opóźnieniu, powiadomienia o zmianach stanu stołu, czat i sygnały interfejsu
+Trwałe przechowywanie danych
+PostgreSQL
+Relacyjna baza danych zapewniająca spójność transakcyjną i wielowersyjną kontrolę współbieżności podczas ruchów graczy
+Pamięć podręczna i broker kanałów
+Redis
+Magazyn in-memory pełniący rolę warstwy kanałów (channel layer w modelu Pub/Sub) oraz bufora dla danych ulotnych i limitów zapytań
+Wypracowane w wyniku analizy założenia architektoniczne i technologiczne stanowią punkt wyjścia do zdefiniowania szczegółowej specyfikacji systemu. W kolejnym rozdziale przedstawiono charakterystykę użytkowników oraz sformułowano wymagania funkcjonalne i niefunkcjonalne projektowanej aplikacji.
+3. Analiza wymagań systemu
+Wypracowane w toku dotychczasowej analizy założenia architektoniczne i technologiczne umożliwiają sformułowanie szczegółowej specyfikacji systemu. Projektowana aplikacja jest platformą internetową umożliwiającą rozgrywanie wieloosobowych partii w klasyczną grę karcianą „Dureń” bezpośrednio w oknie przeglądarki. Rozwiązanie obejmuje kompleksową obsługę cyklu życia rozgrywki – od zarządzania kontami użytkowników oraz tworzenia i konfiguracji pokojów gry, przez autorytatywne prowadzenie rozgrywki z udziałem graczy lub botów, aż po komunikację tekstową i gromadzenie statystyk.
+W niniejszym rozdziale przedstawiono charakterystykę głównych grup użytkowników systemu, następnie sformułowano szczegółowe wymagania funkcjonalne, zilustrowano kluczowe scenariusze interakcji za pomocą diagramu i specyfikacji przypadków użycia, a także zdefiniowano wymagania niefunkcjonalne dotyczące wydajności, bezpieczeństwa i ergonomii działania aplikacji.
+3.1. Charakterystyka użytkowników systemu
+Opracowana aplikacja przeznaczona jest dla szerokiego grona odbiorców zainteresowanych rozgrywką w klasyczną grę karcianą „Dureń” w środowisku sieciowym, niezależnie od poziomu ich zaawansowania technicznego. Zakłada się, że użytkownicy będą korzystać z systemu zarówno za pośrednictwem komputerów osobistych, jak i urządzeń mobilnych wyposażonych w standardową przeglądarkę internetową, bez konieczności instalowania dodatkowego oprogramowania klienckiego. Z punktu widzenia odbiorcy kluczowymi oczekiwaniami wobec platformy są łatwość obsługi, szybkie dołączanie do partii oraz natychmiastowa reakcja interfejsu na zdarzenia zachodzące przy stole w czasie rzeczywistym.
+W celu precyzyjnego określenia granic dostępu i zakresu dostępnych funkcjonalności zidentyfikowano główne kategorie podmiotów wchodzących w interakcję z systemem. Na poziomie implementacji wszystkie konta użytkowników są oparte na wspólnym modelu danych, jednak pod względem funkcjonalnym oraz uprawnień w poszczególnych obszarach aplikacji wyróżnia się następujące grupy i role:
+Użytkownik niezalogowany (gość) – osoba odwiedzająca publiczną część serwisu bez aktywnej sesji uwierzytelnionej. Posiada dostęp wyłącznie do strony powitalnej, opisu zasad gry oraz formularzy rejestracji, logowania i odzyskiwania hasła. Użytkownik ten nie ma możliwości przeglądania listy aktywnych pokojów, uczestniczenia w rozgrywce ani korzystania z modułu wiadomości.
+Zarejestrowany użytkownik (Użytkownik) – podstawowa rola osoby posiadającej aktywne konto w systemie i zalogowanej do aplikacji. W ramach tej roli użytkownik zarządza własnym profilem, przegląda indywidualne statystyki rozegranych partii (liczbę gier, zwycięstw, porażek oraz wskaźnik wygranych) oraz prowadzi prywatną korespondencję z innymi osobami.
+Gracz (Gracz) – główna rola operacyjna uwierzytelnionego użytkownika, rozszerzająca możliwości podstawowego konta o interakcję z modułem rozgrywki. W interfejsie nawigacyjnym systemu nie występuje sztywny podział uprawnień między kontem użytkownika a graczem – każdy zalogowany użytkownik wciela się w rolę gracza w momencie wyszukiwania publicznych pokojów, dołączania do prywatnych stołów zabezpieczonych hasłem, udziału w partii oraz korzystania z czatu w poczekalni i podczas gry.
+Założyciel pokoju (gospodarz) – w obrębie grupy graczy wyróżnia się dodatkowo sytuacyjną rolę gospodarza, przypisywaną użytkownikowi tworzącemu nowy stół gry. Przed rozpoczęciem partii gospodarz ma wyłączne prawo konfiguracji parametrów rozgrywki (liczby miejsc przy stole w zakresie od 2 do 8, rozmiaru talii, trybu z przekładaniem kart, ograniczenia dorzucania kart wyłącznie do sąsiadów, automatycznego uzupełniania wolnych miejsc botami oraz widoczności sygnałów interakcji z kartami w ręce) oraz inicjuje start gry. W przypadku opuszczenia pokoju przez założyciela jego uprawnienia są automatycznie przekazywane kolejnemu graczowi o najdłuższym stażu w danej poczekalni.
+Gracz komputerowy (bot) – zautomatyzowany uczestnik rozgrywki realizowany po stronie serwera. Z punktu widzenia struktury bazy danych bot reprezentowany jest jako rekord w tabeli użytkowników oznaczony dedykowaną flagą systemową i pozbawiony hasła dostępu, dzięki czemu nie może logować się do aplikacji przez interfejs przeglądarkowy. Boty dołączają do stołu wyłącznie w momencie startu partii w celu wypełnienia wolnych miejsc (o ile opcja ta została włączona w ustawieniach pokoju), nie uczestniczą w procedurze potwierdzania gotowości przed grą, nie mogą przejąć roli gospodarza pokoju i są automatycznie zwalniane po zakończeniu gry.
+Administrator systemu – rola techniczna dysponująca pełnymi uprawnieniami do przeglądania i modyfikacji rekordów w bazie danych za pośrednictwem wbudowanego panelu administracyjnego szkieletu Django. Zadaniem administratora jest nadzór nad kontami użytkowników, kontrola stanu aktywnych pokojów oraz zarządzanie słownikami kart i reguł.
+Zestawienie wyróżnionych kategorii użytkowników, wymaganego poziomu uwierzytelniania oraz zakresu ich uprawnień przedstawiono w tabeli 3.1.
+Tabela 3.1. Charakterystyka grup użytkowników i ról w projektowanym systemie
+Kategoria / rola
+Wymagane uwierzytelnianie
+Kanał interakcji
+Zakres uprawnień i ograniczenia
+Użytkownik niezalogowany (gość)
+Nie
+Publiczny interfejs przeglądarkowy
+Dostęp do rejestracji, logowania i resetu hasła; brak dostępu do pokojów, gry i czatu.
+Zarejestrowany użytkownik (Użytkownik)
+Tak (sesja)
+Interfejs użytkownika
+Edycja profilu, podgląd własnych statystyk, wiadomości prywatne.
+Gracz (Gracz)
+Tak (sesja)
+Interfejs pokojów i stołu gry
+Wyszukiwanie i dołączanie do pokojów, udział w rozgrywce, czat w poczekalni oraz podczas partii; założyciel pokoju dodatkowo konfiguruje zasady i uruchamia grę.
+Gracz komputerowy (bot)
+Nie (proces wewnętrzny)
+Silnik serwerowy
+Automatyczne zajmowanie wolnych miejsc przy starcie partii i wykonywanie ruchów zgodnie z algorytmem; brak dostępu do czatu i roli gospodarza.
+Administrator systemu
+Tak (konto nadrzędne)
+Panel administracyjny Django
+Pełny dostęp do zarządzania kontami, pokojami, historią partii oraz słownikami systemu.
+Zdefiniowane grupy użytkowników oraz sposób ich oddziaływania z poszczególnymi modułami platformy stanowią bezpośrednią podstawę do określenia szczegółowych wymagań funkcjonalnych systemu, które zostały opisane w kolejnym podrozdziale.
+3.2. Wymagania funkcjonalne
+Wymagania funkcjonalne dotyczą danych lub interakcji systemu z jego środowiskiem. Odnoszą się do wyniku, który musi być dostarczony lub zachowania, które musi być zapewnione przez funkcje systemu. Wymagania zostały podzielone na pięć obszarów odpowiadających głównym podsystemom projektu: obsłudze kont i profili użytkowników, zarządzaniu pokojami gry, mechanice rozgrywki, synchronizacji stanu oraz komunikacji w czacie tekstowym.
+Pierwsza grupa obejmuje funkcje związane z uwierzytelnianiem, zarządzaniem profilem oraz statystykami gracza.
+Tabela 3.2. Wymagania funkcjonalne w zakresie zarządzania kontem i profilem użytkownika
+Wymaganie
+Opis wymagania
+Rejestracja i uwierzytelnianie
+System umożliwia utworzenie konta po wprowadzeniu nazwy użytkownika, adresu e-mail i hasła spełniającego kryteria bezpieczeństwa, wymaga potwierdzenia adresu e-mail przed aktywacją konta, a także zapewnia logowanie, bezpieczne wylogowanie oraz odzyskiwanie hasła za pomocą jednorazowego odnośnika.
+Zarządzanie profilem i statystykami
+Zalogowany użytkownik może przeglądać i edytować dane swojego profilu, a także sprawdzać statystyki rozegranych partii, w tym całkowitą liczbę gier, wygranych, porażek oraz wskaźnik zwycięstw.
+Kolejny obszar dotyczy organizacji pokoju gry, konfiguracji reguł oraz zarządzania składem uczestników przed rozpoczęciem partii.
+Tabela 3.3. Wymagania funkcjonalne dotyczące zarządzania pokojami gry
+Wymaganie
+Opis wymagania
+Przeglądanie i tworzenie pokojów
+Gracz może utworzyć nowy pokój publiczny lub prywatny oraz ma dostęp do listy aktywnych pokojów publicznych wraz z informacją o liczbie zajętych miejsc i wybranych zasadach.
+Dołączanie i potwierdzanie gotowości
+Gracz może dołączyć do wybranego pokoju, opuścić poczekalnię przed startem gry i zmieniać swój status gotowości.
+Konfigurowanie ustawień gry
+Przed rozpoczęciem partii założyciel pokoju może określić liczbę miejsc przy stole, rozmiar talii, tryb z przekładaniem kart, ograniczenie dorzucania wyłącznie do sąsiadów, automatyczne uzupełnianie wolnych miejsc przez graczy komputerowych i widoczność sygnałów ręki.
+Zarządzanie rolą gospodarza i rozpoczęcie gry
+Jeśli założyciel opuści poczekalnię, system automatycznie przekazuje rolę gospodarza graczowi o najdłuższym stażu w pokoju, natomiast gospodarz inicjuje rozpoczęcie rozgrywki po spełnieniu warunków liczebności i gotowości uczestników.
+Trzecia grupa wymagań określa przebieg rozgrywki, weryfikację ruchów po stronie serwera oraz obsługę graczy komputerowych.
+Tabela 3.4. Wymagania funkcjonalne w zakresie przebiegu rozgrywki
+Wymaganie
+Opis wymagania
+Rozdanie kart i obsługa przebiegu rund
+System tasuje talię, rozdaje uczestnikom po 6 kart, wyznacza kolor atutowy oraz zarządza kolejnością faz rundy (atak, obrona, przekładanie kart, dorzucanie, pasowanie, ogłoszenie „bito” i zabranie kart), automatycznie uzupełniając ręce graczy z talii po zakończeniu tury.
+Sprawdzanie ruchów po stronie serwera
+Każda akcja zgłaszana przez gracza jest weryfikowana po stronie serwera pod kątem zgodności z regułami gry.
+Obsługa graczy komputerowych
+W razie aktywacji opcji uzupełniania wolnych miejsc botami system automatycznie steruje ich ruchami w trakcie rozgrywki według tych samych zasad, co dla graczy ludzkich.
+Poddanie się, zakończenie partii i rewanż
+System obsługuje dobrowolne poddanie się lub opuszczenie trwającej gry, wykrywa koniec partii wraz z wyznaczeniem przegrywającego (lub ogłoszeniem remisu przy jednoczesnym pozbyciu się kart przez wszystkich uczestników), zapisuje wynik w bazie danych oraz umożliwia gospodarzowi rozpoczęcie rewanżu.
+Czwarty obszar opisuje bieżącą synchronizację stanu stołu oraz ochronę informacji niejawnych przed nieuprawnionym dostępem.
+Tabela 3.5. Wymagania funkcjonalne w zakresie synchronizacji stanu i ochrony danych gry
+Wymaganie
+Opis wymagania
+Synchronizacja stołu w czasie rzeczywistym
+System niezwłocznie aktualizuje widok stołu, licznik kart w talii oraz stan tury u wszystkich uczestników partii bez konieczności ręcznego odświeżania strony.
+Maskowanie informacji niejawnych
+System przekazuje każdemu graczowi wyłącznie wartości i kolory jego własnych kart, ukrywając zawartość rąk przeciwników oraz kolejność kart w zakrytej talii.
+Sygnały interakcji z ręką
+Jeżeli opcja ta jest aktywna w ustawieniach pokoju, system przekazuje w czasie rzeczywistym informacje o podświetleniu lub zmianie kolejności rewersów kart w ręce przeciwnika bez ujawniania ich figur.
+Ostatnią grupę stanowią wymagania dotyczące komunikacji tekstowej pomiędzy użytkownikami.
+Tabela 3.6. Wymagania dotyczące komunikacji między użytkownikami
+Wymaganie
+Opis wymagania
+Czat grupowy w pokoju i podczas gry
+System umożliwia uczestnikom wymianę wiadomości tekstowych w czasie rzeczywistym w poczekalni oraz podczas aktywnej partii, a także publikuje powiadomienia systemowe o zmianach ustawień stołu.
+Wiadomości prywatne
+Zalogowani użytkownicy mogą prowadzić prywatne konwersacje z możliwością wyszukiwania innych użytkowników oraz podglądem liczby nieprzeczytanych wiadomości.
+Przedstawiony zestaw wymagań funkcjonalnych określa pełny zakres usług realizowanych przez projektowaną aplikację. Sposób interakcji poszczególnych aktorów z powyższymi funkcjami został zamodelowany w postaci diagramu oraz szczegółowych specyfikacji przypadków użycia w kolejnym podrozdziale.
+3.3. Przypadki użycia
+W celu zilustrowania interakcji pomiędzy użytkownikami a projektowanym systemem opracowano diagram przypadków użycia, przedstawiony na rysunku 3.1. Główne funkcjonalności platformy zostały podzielone na dwa poziomy dostępu oraz cztery główne obszary tematyczne: zarządzanie kontem, obsługę pokojów gry, przebieg rozgrywki oraz komunikację i statystyki. Podstawowy aktor (Użytkownik) ma możliwość rejestracji, logowania, edycji swojego profilu oraz przeglądania statystyk rozegranych partii. Aktor Gracz dziedziczy uprawnienia po roli Użytkownik i rozszerza je o operacje związane z wyszukiwaniem i tworzeniem pokojów gry, konfiguracją parametrów stołu, uczestnictwem w partii oraz korzystaniem z czatu.
+Rys. 3.1. Diagram przypadków użycia projektowanego systemu
+Na diagramie uwzględniono również zależności pomiędzy wybranymi przypadkami użycia. Relacja rozszerzenia («extend») wskazuje, że podanie hasła jest wymagane opcjonalnie podczas dołączania do pokoju – wyłącznie wtedy, gdy stół został oznaczony jako prywatny. Z kolei relacje zawierania («include») przy przypadku „Wykonanie ruchu” podkreślają, że każda akcja gracza przy stole bezwzględnie wymaga walidacji reguł po stronie serwera oraz natychmiastowej aktualizacji i synchronizacji stanu partii.
+Poniżej przedstawiono szczegółowe opisy trzech kluczowych względem logiki aplikacji przypadki użycia.
+Opis przypadku użycia „Utworzenie pokoju gry”
+Uczestniczący aktorzy
+Gracz
+Podstawowy ciąg zdarzeń
+System wyświetla formularz tworzenia nowego pokoju gry składający się z pól:
+Nazwa pokoju (wymagane),
+Podstawowe parametry gry: liczba graczy oraz rozmiar talii,
+Widoczność pokoju (publiczny lub prywatny) oraz opcjonalne hasło dostępu,
+Dodatkowe parametry rozgrywki: tryb z przekładaniem kart, ograniczenie dorzucania kart wyłącznie do sąsiadów, automatyczne uzupełnianie wolnych miejsc przez graczy komputerowych oraz widoczność sygnałów interakcji z ręką.
+Gracz uzupełnia formularz i zatwierdza operację przyciskiem utworzenia pokoju.
+System weryfikuje poprawność wprowadzonych danych (m.in podanie hasła w przypadku pokoju prywatnego, zgodność rozmiaru talii z liczbą graczy, obecność nazwy).
+System przekierowuje gracza do widoku poczekalni utworzonego pokoju.
+Alternatywne ciągi zdarzeń
+System stwierdza niekompletność lub niepoprawność wprowadzonych danych konfiguracyjnych:
+System odrzuca żądanie i wyświetla komunikat wskazujący błędne pola formularza.
+Gracz poprawia dane i ponownie zatwierdza formularz.
+Gracz znajduje się już w innym aktywnym pokoju gry lub rozgrywce:
+System blokuje utworzenie nowego stołu i wyświetla komunikat umożliwiający powrócić się do aktywnego pokoju lub opuścić aktywny pokój i utworzyć nowy.
+Gracz rezygnuje z tworzenia pokoju (zamykanie formularzu lub opuszczenie strony):
+System przerywa operację i wraca do listy pokojów bez zapisywania zmian w bazie danych.
+Zależności czasowe
+Częstotliwość wykonania: zależna od liczby aktywnych użytkowników, średnio kilka razy na godzinę w ramach pojedynczej grupy graczy,
+Przewidywane spiętrzenia: w godzinach wieczornych oraz w dni wolne pracy
+Typowy czas realizacji: ok. 15-30 s,
+Maksymalny czas realizacji: nieokreślony
+Wartości uzyskiwane przez aktora po zakończeniu przypadku użycia
+Utworzenie nowego pokoju gry zarejestrowanego w bazie danych w stanie oczekiwania.
+Przypisanie aktorowi roli gospodarza pokoju z możliwością dalszej modyfikacji ustawień i uruchomienia partii.
+Dostęp do czatu poczekalni powiązanego z utworzonym stołem.
+Opis przypadku użycia „Dołączenie do pokoju gry
+Uczestniczący aktorzy
+Gracz
+Podstawowy ciąg zdarzeń
+System wyświetla listę aktywnych pokojów publicznych wraz z informacją o konfiguracji.
+Gracz wybiera dostępny pokój z listy.
+System sprawdza status pokoju oraz dostępność wolnych miejsc.
+System dopisuje gracza do listy uczestników pokoju, dołącza go do czatu poczekalni oraz rozsyła powiadomienie o nowym uczestniku do pozostałych osób w pokoju.
+System wyświetla graczowi widok poczekalni gry.
+Alternatywne ciągi zdarzeń
+Dołączenie do prywatnego pokoju gry
+Gracz otwiera bezpośredni odnośnik do pokoju prywatnego po czym system wyświetla formularz wprowadzenia hasła dostępu.
+Gracz wpisuje hasło i zatwierdza operację.
+System weryfikuje poprawność hasła; w przypadku zgodności proces kontynuowany jest od kroku weryfikacji wolnych miejsc w scenariuszu głównym.
+Gracz wprowadza błędne hasło do pokoju prywatnego:
+System odrzuca żądanie i wyświetla komunikat o nieprawidłowym haśle.
+W momencie zatwierdzenia żądania wszystkie miejsca przy stole zostały już zajęte lub gospodarz rozpoczął partie:
+System odrzuca próbę dołączenia i wyświetla odpowiedni komunikat informacyjny.
+Gracz jest już członkiem innego pokoju:
+System blokuje dołączenie i wyświetla komunikat umożliwiający powrócić się do aktywnego pokoju lub opuścić aktywny pokój i dołączyć się do wybranego.
+Zależności czasowe
+Częstotliwość wykonania: od kilku do kilkudziesięciu na godzinę,
+Przewidywane spiętrzenia: w godzinach wieczornych oraz dni wolne od pracy,
+Typowy czas realizacji: ok. 5-10 s,
+Maksymalny czas realizacji: nieokreślony.
+Wartości uzyskiwane przez aktora po zakończeniu przypadku użycia
+Rejestracja uczestnictwa gracza w wybranym pokoju gry.
+Dostęp do widoku poczekalni, listy obecnych graczy oraz czatu stołu.
+Powiadomienie pozostałych uczestników poczekalni o dołączeniu nowego gracza.
+Opis przypadku użycia „Wykonanie ruchu”
+Uczestniczący aktorzy
+Gracz
+Podstawowy ciąg zdarzeń
+System prezentuje graczowi aktualny stan stołu, karty znajdujące się w jego ręce oraz dostępne w danej fazie akcje.
+Gracz wskazuje wybraną kartę lub przycisk akcji i zatwierdza ruch w interfejsie.
+Klient przesyła żądanie wykonanie ruchu do serwera.
+Serwer w ramach transakcji bazodanowej sprawdza uprawnienia gracza, bieżącą fazę gry, kolejność gry, limit kart na stole oraz zgodność figur i kolorów z regułami gry (przypadek użycia „Walidacja ruchu”).
+Serwer przenosi karty pomiędzy odpowiednimi strefami w bazie danych, zapisuje ruch w historii partii, wyznacza kolejną fazę lub turę oraz ewentualnie uruchamia ruch bota. Następnie serwer rozsyła zdarzenie o zmianie stany do wszystkich uczestników rozgrywki (przypadek użycia „Walidacja ruchu”).
+Klienci pobierają zaktualizowany, przefiltrowany dla danego gracza widok rozgrywki.
+Alternatywne ciągi zdarzeń
+Serwer stwierdza niezgodność ruchu z regułami gry lub nieaktualną kolejność wykonania akcji (np. wskutek równoczesnego ruchu innego gracza):
+System odrzuca żądanie, nie wprowadza żadnych zmian w stanie rozgrywki i zwraca komunikat z przyczyną błędu.
+Wykonywany grach prowdzi do pozbycia się kart przedostatniego gracza i zakończenia partii:
+System wyznacza przegrywającego lub ogłasza remis, zapisuje wynik rozgrywki oraz przywraca pokój do stanu oczekiwania.
+Zależności czasowe
+Częstotliwość wykonania: wielokrotnie w trakcie każdej partii (średnio od 15 do 40 ruchów na jedną rozgrywkę),
+Przewidywane spiętrzenia: równoczesne akcje dorzucania kart przez kilku gracze w tej samej fazie rundy,
+Typowy czas realizacji: cały cykl decyzji gracza ok. 2-15 s,
+Maksymalny czas realizacji: zależny od czasu namysłu gracza (brak automatycznego limitu czasu na ruch)
+Wartości uzyskiwane przez aktora po zakończeniu przypadku użycia
+Zaktualizowany i spójny stan rozgrywki zapisany w bazie danych oraz odzwierciedlony w czasie rzeczywistym na ekranach wszystkich uczestników.
+3.4. Wymagania niefunkcjonalne
+Wymagania niefunkcjonalne określają cechy jakościowe aplikacji. Należą do nich m.in. wydajność, dostępność, bezpieczeństwo oraz standardy niezawodności. Z punktu widzenia wieloosobowej gry karcianej największe znaczenie mają niskie opóźnienia w synchronizacji zdarzeń, odporność systemu na równoczesne akcje graczy oraz ochrona danych niejawnych.
+Wymagania niefunkcjonalne podzielone na główne kategorie jakościowe przedstawiono w tabeli 3.7.
+Tabela 3.7. Wymagania niefunkcjonalne projektowanego systemu
+Kategoria
+Wymaganie i charakterystyka
+Wydajność i czas rzeczywisty
+System powinien zapewniać natychmiastowe rozsyłanie zdarzeń zmiany stanu stołu, sygnałów interakcji z ręką oraz wiadomości na czacie bez konieczności odświeżania strony. W przypadku sygnałów interfejsu stosowane jest ograniczenie częstotliwości do 20 sygnałów na sekundę na gracza, zabezpieczające serwer przed nadmiernym obciążeniem.
+Kompatybilność
+Aplikacja działa w nowoczesnych przeglądarkach internetowych bez konieczności instalowania dodatkowego oprogramowania. Interfejs użytkownika musi być dostosowany do różnych rozmiarów ekranów.
+Ergonomia
+Interfejs użytkownika powinien być intuicyjny. Podczas rozgrywki gracz musi mieć możliwość wykonywania ruchów za pomocą przeciągania kart, wyboru kliknięciem oraz obsługi klawiaturą.
+Bezpieczeństwo danych
+Wszystkie akcje zmieniające stan rozgrywki lub konfigurację pokoju muszą być uwierzytelnione i autoryzowane po stronie serwera. Interfejs REST API oraz zdarzenia WebSocket muszą maskować zawartość rąk przeciwników i kolejność kart w zakrytej talii.
+Niezawodność i spójność danych
+Każda zmiana stanu gry musi odbywać się w ramach atomowej transakcji bazodanowej, zapobiegając utracie danych i zjawisku wyścigu przy jednoczesnych ruchach graczy. W przypadku krótkotrwałej utraty łączności część kliencka musi poinformować gracza o tym zdarzeniu i podjąć automatyczne próby wznowienia połączenia z narastaniem czasu opóźnienia (maksymalnie do 10 s).
+Łatwość utrzymania i rozszerzalność
+Kod źródłowy powinien być podzielony na niezależne moduły (obsługa kont, komunikacja tekstowa, logika gry), a moduł graczy komputerowych powinien umożliwiać podmianę strategii bez modyfikacji silnika gry. Poprawność logiki serwerowej weryfikowana jest za pomocą testów automatycznych.
+Analiza wymagań przeprowadzona w niniejszym rozdziale, obejmująca charakterystykę użytkowników, wymagania funkcjonalne, przypadki użycia oraz wymagania niefunkcjonalne, stanowi podstawę do opracowania architektury systemu, schematu bazy danych oraz mechanizmów komunikacji opisanych w rozdziale 4.
+4. Projekt systemu
+Po przeanalizowaniu istniejących rozwiązań oraz zidentyfikowaniu wymagań funkcjonalnych, niefunkcjonalnych i przypadków użycia, kolejnym etapem jest opracowanie projektu realizowanego systemu. Celem rozdziału jest przedstawienie ogólnej architektury aplikacji, struktury bazy danych, zasad komunikacji pomiędzy komponentami systemu, założeń interfejsu użytkownika oraz głównych mechanizmów bezpieczeństwa.
+4.1. Architektura systemu
+Projektowana aplikacja oparta jest na klasycznym modelu klient-serwer z użyciem koncepcji cienkiego klienta i autorytatywnego serwera – strona kliencka jest odpowiedzialna tylko za przekazywanie działań gracza oraz przedstawianie wizualne przebiegu gry na podstawie danych o stanie rozgrywki, otrzymanych ze strony serwera. Serwer odpowiada za kontrolę faz gry, walidację ruchów każdego gracza oraz obsługę graczy komputerowych. Omówione operacje są ściśle rozdzielone pomiędzy klientem a serwerem. Z punktu widzenia wymiany informacji architektura ma charakter hybrydowy i łączy synchroniczne żądania HTTP (obejmujące generowanie widoków oraz interfejs REST API) z trwałym, dwukierunkowym kanałem komunikacji opartym na protokole WebSocket.
+System podzielono na trzy główne warstwy o rozdzielonych zakresach odpowiedzialności:
+Warstwa prezentacji (część kliencka) – realizowana w przeglądarce z wykorzystaniem technologii HTML, CSS oraz JavaScript. Podstawowe szkielety widoków generowane są po stronie serwera za pomocą szablonów Django, natomiast dynamiczne aktualizacje stanu stołu i interakcje w trakcie partii obsługiwane są lokalnie przez skrypty klienckie. Takie podejście eliminuje konieczność utrzymywania oddzielnej aplikacji typu SPA.
+Warstwa logiki biznesowej (część serwerowa) – zbudowana w języku Python w oparciu o szkielet Django wraz z rozszerzeniami Django REST Framework oraz Django Channels. Odpowiada za uwierzytelnianie użytkowników, obsługę zapytań do API, egzekwowanie reguł gry, zarządzanie pokojami, wykonywanie decyzji przez graczy komputerowych oraz rozsyłanie zdarzeń w czasie rzeczywistym.
+Warstwa danych – zorganizowana jako dwupoziomowe środowisko przechowywania. Relacyjna baza danych PostgreSQL odpowiada za trwałe składowanie danych domenowych. Magazyn Redis pełni rolę szybkiej pamięci podręcznej (m.in. dla danych ulotnych i liczników limitów zapytań) oraz warstwy kanałów w modelu publikacja–subskrypcja, umożliwiającej wymianę komunikatów pomiędzy połączeniami WebSocket.
+Wewnątrz części serwerowej zastosowano podział modułowy oparty na niezależnych aplikacjach Django, pozwalający ograniczyć powiązania pomiędzy poszczególnymi obszarami funkcjonalnymi. Wyróżniono trzy główne moduły dziedzinowe: moduł zarządzania kontami (obejmuje uwierzytelnianie i profile użytkowników), moduł komunikacji tekstowej (obsługuje czat pokojów, gier i wiadomości prywatne) oraz moduł rozgrywki (odpowiada za zarządzanie pokojami, konfigurację zasad, logikę gry i botów).
+Do rozwiązań w części serwerowej wspierających łatwość utrzymania i rozszerzalność systemu należą między innymi: wydzielona warstwa serwisowa, model skończonego automatu stanów, wzorzec projektowy Strategia oraz zunifikowany podsystem czatów. Całą logikę rozgrywki oraz poczekalni skupiono we wspólnej warstwie serwisowej, z której korzystają zarówno widoki REST API, jak i moduł graczy komputerowych, co gwarantuje stosowanie tych samych zasad gry zarówno dla graczy, jak i dla botów oraz eliminuje duplikację reguł. Przejścia pomiędzy fazami rundy odwzorowano jako skończony automat stanów, weryfikujący dopuszczalność każdej akcji przed jej zapisaniem w bazie danych. Algorytm decyzyjny botów odseparowano za pomocą wzorca Strategia – dana strategia operuje wyłącznie na kopii widocznego stanu stołu, bez możliwości bezpośredniej modyfikacji stanu gry, i zwraca intencje ruchów wykonywane następnie poprzez standardowe serwisy gry. Z kolei wszystkie formy komunikacji tekstowej (wiadomości prywatne, wspólny czat poczekalni i stołu gry oraz komunikaty systemowe) oparto na jednolitym modelu danych.
+Ogólną architekturę systemu przedstawiono na rysunku 4.1.
+Rys. 4.1. Architektura systemu
+Jak pokazano na rysunku 4.1, aplikacja kliencka nawiązuje z serwerem dwa niezależne kanały komunikacji sieciowej (HTTP oraz dwukierunkowy WebSocket). Oba magazyny warstwy danych – PostgreSQL oraz Redis – pozostają całkowicie odizolowane od bezpośredniego dostępu ze strony klienta i komunikują się wyłącznie z warstwą serwerową.
+Środowisko uruchomieniowe części serwerowej oraz warstwy danych zostało skonteneryzowane za pomocą platformy Docker, co gwarantuje powtarzalność uruchomienia systemu w różnych środowiskach operacyjnych.
+Zaprojektowana architektura warstwowa oraz modułowy podział logiki serwerowej stanowią punkt wyjścia do szczegółowego opracowania schematu przechowywania informacji. W kolejnym podrozdziale przedstawiono projekt relacyjnej bazy danych.
+4.2. Projekt bazy danych
+Relacyjna baza danych wykorzystująca PostgreSQL 17 obejmuje dwadzieścia dwie tabele modelu domenowego – poza nimi szkielet Django tworzy również własne tabele techniczne, które nie modelują logiki gry i zostały pominięte na diagramach ERD. Większość encji domenowych (19 z 22 tabel) wykorzystuje identyfikatory UUIDv4 generowane po stronie aplikacji. Takie rozwiązanie uniemożliwia odgadywanie identyfikatorów pokojów, partii, czatów i użytkowników w adresach URL, interfejsie API oraz kanałach WebSocket, a także nie ujawnia skali systemu. Wyjątek stanowią niewielkie tabele słownikowe kolorów i rang kart (CardSuit, CardRank), w których zastosowano kompaktowy typ całkowitoliczbowy SMALLINT (zmniejszający rozmiar kluczy obcych i indeksów), oraz tabela blokad (Block) wykorzystująca standardowy klucz BIGINT.
+Pełny schemat relacyjnej bazy danych, obejmujący wszystkie tabele domenowe oraz powiązania pomiędzy nimi, przedstawiono w układzie poziomym na rysunku 4.2. Ze względu na złożoność całej struktury, w dalszej części podrozdziału schemat omówiono z podziałem na trzy czytelne moduły funkcjonalne (rys. 4.3–4.5).
+Rys. 4.2. Pełny schemat relacyjnej bazy danych
+W pierwszym module centralną rolę odgrywa tabela User, rozszerzająca standardowy model uwierzytelniania AbstractUser (klasa szkieletu Django, nietworząca osobnej tabeli w bazie), w tym o obsługę kont botów. Istotnym założeniem projektowym jest przechowywanie graczy komputerowych w tej samej tabeli co ludzi (ze znacznikiem is_bot i bez aktywnego hasła), dzięki czemu wszystkie klucze obce w systemie działają jednolicie, bez konieczności stosowania relacji polimorficznych. Statystyki zwycięstw i porażek nie są powielane jako osobne liczniki w tabeli użytkownika, lecz wyliczane bezpośrednio na podstawie zakończonych rekordów Game. Tabela Block rejestruje jednostronne blokady pomiędzy graczami i ogranicza wyłącznie wiadomości prywatne, nie zakłócając działania wspólnych czatów pokoju oraz stołu. Zunifikowana struktura czatu (Chat, ChatParticipant, Message) obsługuje zarówno rozmowy w pokoju przed grą i w trakcie rozgrywki (bez tworzenia osobnej tabeli dla czatu partii), jak i wiadomości prywatne 1:1. Znacznik last_read_at w tabeli uczestników pozwala obliczać liczbę nieprzeczytanych wiadomości bez utrzymywania osobnej tabeli potwierdzeń odczytu dla każdego wpisu, a pole kind odróżnia komunikaty użytkowników od powiadomień systemowych.
+Rys. 4.3. Schemat modułu użytkowników i komunikacji
+Drugi obszar zarządza pokojami gry i konfiguracją partii. Ustawienia pokoju (LobbySettings) wydzielono z tabeli nagłówka Lobby do osobnej encji w ścisłej relacji jeden do jednego, co utrzymuje tabelę główną w zwartej postaci i upraszcza częściową aktualizację reguł (m.in. rozmiaru talii, liczby graczy, trybu z przekładaniem kart czy uzupełniania wolnych miejsc botami). W tabeli uczestników LobbyPlayer zamiast fizycznego usuwania rekordu przy wyjściu zastosowano miękkie odłączanie (status left), a data dołączenia (joined_at) jest aktualizowana przy ponownym wejściu i stanowi deterministyczne kryterium przekazania uprawnień gospodarza, gdy twórca opuszcza pokój.
+Rys. 4.4. Schemat modułu pokojów gry i konfiguracji zasad
+Ostatni moduł opisuje katalog kart, przebieg rozgrywki i historię partii. Katalog kart tworzą znormalizowane tabele CardSuit, CardRank oraz Card, obsługujące talie na 24, 36 i 52 karty. Z kolei encje SpecialCard, SpecialRuleSet i SpecialRuleSetCard zaprojektowano jako punkt rozszerzenia schematu pod przyszłe tryby rozgrywki. Centralną encją sesji jest Game przechowująca powiązanie z pokojem, kartę atutową, status, przegranego oraz znaczniki czasu, natomiast tabela GamePlayer odwzorowuje kolejność miejsc przy stole i przechowuje kontrolowanie zdenormalizowany licznik pozostałych kart (cards_remaining). Karty aktywnej partii są w każdym momencie rozdzielone dokładnie pomiędzy cztery tabele-strefy: pozostałą talię (GameDeck), ręce graczy (PlayerHand), pary kart na stole (TableCard z opcjonalną kartą obrony) oraz stos kart odrzuconych (DiscardPile, którego niepustość wpływa na limit kart na stole – 5 przed pierwszym odrzuceniem oraz 6 po nim). Niezależnie od bieżącego stanu stołu tabela Turn rejestruje kolejność tur graczy w partii, natomiast Move odwzorowuje akcje powiązane z kartami aktualnie leżącymi na stole (attack, defend, pickup).
+Rys. 4.5. Schemat modułu rozgrywki i kart
+Oprócz samej struktury tabel podczas projektowania bazy danych zastosowano cztery kluczowe mechanizmy zapewniające wydajność i integralność danych:
+Hybrydowy model przechowywania – niezmienniki dotyczące kart, rąk oraz rozsadzenia graczy są ściśle chronione w znormalizowanych tabelach relacyjnych. Z kolei często zmieniający się stan operacyjny bieżącej rundy – obejmujący fazę, role atakującego i obrońcy, listę graczy, którzy spasowali, monotonicznie rosnący licznik wersji oraz bufor ostatnich ośmiu zdarzeń publicznych (public_events) – zapisywany jest w kolumnie typu jsonb (Game.runtime_state). Bufor ten umożliwia odtworzenie ostatnich akcji przy stole po odświeżeniu strony lub ponownym połączeniu gracza bez ujawniania ukrytych kart, a zastosowanie jsonb eliminuje konieczność wykonywania dodatkowych złączeń JOIN oraz migracji schematu przy dodawaniu kolejnych pól.
+Ograniczenia integralności (ang. constraints) – w bazie danych wymuszono na przykład unikalność nazwy użytkownika bez względu na wielkość liter, unikalny klucz pary użytkowników (dm_pair_key) gwarantujący istnienie dokładnie jednego czatu prywatnego dla danej pary nawet przy równoczesnych żądaniach oraz złożone ograniczenia unikalności chroniące reguły gry (jeden slot gracza w pokoju i partii, brak powtórzeń pozycji w talii, duplikatów kart w ręce oraz kolejności numerów tur). Uwzględniono również specyfikę standardu SQL w PostgreSQL, w którym wartości NULL w złożonym kluczu katalogu kart traktowane są jako rozróżnialne, co wymusiło zastosowanie mechanizmu zapobiegania duplikatom podczas inicjalizacji talii.
+Polityki usuwania kaskadowego (on_delete) – zastosowano CASCADE dla danych zależnych od cyklu życia pokoju lub partii, PROTECT dla karty atutowej (zabezpieczenie katalogu przed naruszeniem spójności referencyjnej) oraz SET_NULL – w szczególności dla pola przegranego w Game (aby zachować historię zakończonych partii po usunięciu konta użytkownika) oraz dla opcjonalnych relacji, takich jak karta obrony w TableCard czy zestaw zasad specjalnych w LobbySettings.
+Indeksacja i kontrola współbieżności – utworzono indeksy dopasowane do rzeczywistych wzorców zapytań (szybka weryfikacja blokad w Block, filtrowanie typów czatów w Chat oraz kursorowa paginacja historii wiadomości w Message). Wszystkie operacje modyfikujące stan pokoju i partii realizowane są w ramach atomowych transakcji, a w sekcjach najbardziej podatnych na wyścigi (m.in. dołączanie do pokoju, zmiana gotowości, edycja ustawień przez gospodarza oraz opóźnione domykanie fali przez bota) zastosowano dodatkowo pesymistyczne blokowanie wierszy (SELECT ... FOR UPDATE).
+Zgodnie z podziałem przedstawionym w podrozdziale 4.1, w bazie PostgreSQL nie są przechowywane dane ulotne o wysokiej częstotliwości zapisu (kanały publikacja–subskrypcja, liczniki ograniczeń wysyłki wiadomości e-mail oraz sygnały interakcji z ręką), które trafiają bezpośrednio do pamięci operacyjnej Redis z automatycznym czasem wygasania.
+4.3. Projekt komunikacji między komponentami systemu
+Zgodnie z podziałem ról uzasadnionym w podrozdziale 2.4, projekt komunikacji opiera się na dwóch niezależnych kanałach współdzielących jedną sesję użytkownika – interfejsie REST API (HTTP + JSON) oraz dwukierunkowym protokole WebSocket. Spójność tożsamości w obu kanałach zapewnia uwierzytelnianie sesyjne z ochroną CSRF, co eliminuje konieczność utrzymywania oddzielnej infrastruktury tokenów JWT.
+Na poziomie architektury komunikacji zaprojektowano trzy podstawowe mechanizmy:
+Adresacja grup i izolacja pokojów – każde aktywne połączenie WebSocket przypisywane jest w warstwie pośredniczącej Redis do odpowiedniej grupy kanałów: publicznej listy otwartych pokojów, konkretnej poczekalni, aktywnej partii lub wybranego czatu. Dzięki temu zdarzenia dotyczące rozgrywki trafiają wyłącznie do uprawnionych uczestników danej sesji, a próba nawiązania połączenia bez ważnej sesji lub uprawnień kończy się jego odrzuceniem kodem statusu zamknięcia.
+Schemat synchronizacji stanu – przebieg pojedynczej tury (rys. 4.6) obejmuje dziewięć kroków rozdzielonych na część synchroniczną i asynchroniczną. Klient A wysyła żądanie wykonania ruchu przez REST API (krok 1), po czym serwer zapisuje zweryfikowany stan w transakcji PostgreSQL (kroki 2–3) i publikuje lekkie zdarzenie w kanale Redis (krok 4). Klient A otrzymuje potwierdzenie wraz z aktualnym widokiem stołu bezpośrednio w odpowiedzi HTTP (krok 5). Równolegle warstwa kanałów dostarcza powiadomienie do konsumentów WebSocket (krok 6), które jest rozsyłane do wszystkich uczestników – na diagramie przedstawiono to na przykładzie Klienta B (krok 7). Po odbiorze sygnału Klient B pobiera przez REST API własny, spersonalizowany obraz stołu z zamaskowanymi kartami przeciwników (kroki 8–9).
+Rys. 4.6. Uproszczony diagram sekwencji komunikacji w pojedynczej turze gry
+W przypadku wystąpienia błędów w kanale REST API (niedozwolony ruch, brak uprawnień lub przekroczenie limitu zapytań) serwer zwraca standardowe kody statusu HTTP (400, 403, 404, 429) z opisowym komunikatem walidacji, który klient prezentuje użytkownikowi bez modyfikacji lokalnego stanu stołu.
+4.4. Projekt interfejsu użytkownika
+Interfejs aplikacji zaprojektowano jako responsywny serwis przeglądarkowy dostosowany do obsługi zarówno na komputerach, jak i na urządzeniach mobilnych bez konieczności instalowania dodatkowego oprogramowania. Założono minimalną rozdzielczość roboczą dla widoku desktopowego oraz dla widoku mobilnego (układ nie jest projektowany dla ekranów węższych niż 390 px). Główny próg przełączenia pomiędzy układami ustalono na 900 px: do 899 px obowiązuje wersja mobilna z rozwijanym menu i bez poziomego przewijania, natomiast od 900 px aktywny jest układ komputerowy z pełnym paskiem nawigacji i rozbudowanym widokiem stołu, a dwukolumnowy widok głównego modułu czatu uruchamiany jest od 960 px.
+Strukturę przejść pomiędzy widokami aplikacji przedstawia rysunek 4.7. Nawigacja opiera się na stałym nagłówku, którego zawartość zależy od stanu uwierzytelnienia: niezalogowany użytkownik widzi odnośniki do logowania i rejestracji, natomiast zalogowany gracz ma bezpośredni dostęp do listy stołów, czatu oraz profilu. W widoku mobilnym pozycje te zwijają się do rozwijanego menu, co oszczędza miejsce w pionie – co jest ważne na ekranie stołu, gdzie przyciski sterujące partią mieszczą się w jednym rzędzie. Formularze pomocnicze (tworzenie nowego stołu, okno zmiany ustawień pokoju, edycja adresu e-mail oraz inicjacja zmiany hasła poprzez wysłanie linku resetującego) nie stanowią osobnych podstron, lecz są realizowane jako stany lub okna dialogowe bieżącego widoku, co ogranicza przełączanie pomiędzy stronami.
+Rys. 4.7. Schemat nawigacji między widokami aplikacji
+Przepływy użytkownika uporządkowano wokół trzech głównych scenariuszy: wejścia do konta (logowanie, rejestracja, reset hasła), cyklu partii (wybór lub założenie stołu, poczekalnia, rozgrywka, okno wyniku z opcją podglądu stołu) oraz obsługi profilu i prywatnych rozmów. Wstępny układ blokowy widoków opracowano w narzędziu Figma w postaci monochromatycznych makiet szkieletowych (wireframes), oddzielających rozmieszczenie komponentów od warstwy graficznej.
+4.5. Bezpieczeństwo systemu
+Podrozdział poświęcony jest opisowi mechanizmów zapewnienia bezpieczeństwa systemu oraz przechowywanych danych, nieomówionych w poprzedzających rozdziałach. Nowe hasło, podawane przy rejestracji oraz podczas zmiany hasła, musi spełniać cztery reguły: mieć co najmniej 8 znaków, nie być zbyt podobne do nazwy użytkownika ani do adresu e-mail, nie należeć do listy najczęściej używanych haseł oraz nie składać się wyłącznie z cyfr. System nie wymaga przy tym wielkich liter, cyfr ani znaków specjalnych. Dodatkowo, aby ograniczyć obciążenie serwera funkcją skrótu, hasło może mieć najwyżej 128 znaków. Po rejestracji konto pozostaje nieaktywne, dopóki użytkownik nie otworzy unikalnego odnośnika wysłanego na podany adres poczty. Odnośnik wygasa po 3 dniach, a po aktywacji konta przestaje działać. Potwierdzenie poczty jest wymagane domyślnie, a w środowisku produkcyjnym nie można go wyłączyć.
+W przypadku wprowadzenia błędnych danych podczas logowania system zwraca jednolity komunikat o niepoprawnej nazwie użytkownika lub haśle, co jest podstawowym zabezpieczeniem przed odgadnięciem faktu istnienia konta. Świadomym kompromisem było jednak wyświetlanie informacji o tym, czy wprowadzona nazwa użytkownika lub adres e-mail są już powiązane z innym kontem podczas rejestracji dla wygody użytkownika na tym etapie. Po żądaniu ponownego wysłania linku aktywacyjnego zwracany jest neutralny komunikat informujący o wysłaniu nowego odnośnika, jeśli konto oczekuje na potwierdzenie. W przypadku resetu hasła system odpowiada neutralnie niezależnie od tego, czy dany adres istnieje w bazie (wiadomość wysyłana jest wyłącznie do aktywnych kont). Ograniczenie liczby zapytań powiązanych z pocztą wynosi 5 operacji na godzinę. Limit ten zliczany jest osobno dla adresu IP oraz dla podanego adresu e-mail. Zablokowane zapytania nie przedłużają czasu blokady.
+Wskazana podczas rejestracji nazwa użytkownika sprawdzana jest pod kątem unikalności oraz długości pomiędzy 3 a 30 znaków – dozwolone są litery ASCII, cyfry i znak podkreślenia „_”. Spacje, ciągi przypominające odnośniki oraz elementy HTML są odrzucane. Wymuszana jest też lista nazw zastrzeżonych, obejmująca m.in. nazwy administracyjne i systemowe (admin, administrator, system itd.) oraz nazwy botów. Porównanie pomija wielkość liter i znaki podkreślenia.
+Przyjęto również kilka świadomych ograniczeń. System nie wykrywa zmowy między graczami, podejrzanych wzorców czasowych ruchów ani automatyzacji po stronie przeglądarki, a wbudowany czat nie sprawdza treści wysyłanych wiadomości.
+Bibliografia
+1. Berzon A., Jared Lee Loughner's Secret Online Life on Earth Empires, „The Wall Street Journal”, Witryna internetowa: https://www.wsj.com/articles/BL-SEB-59439, stan z 11.12.2026.
+2. Nieh J., Yang S. J., Novik N., A Comparison of Thin-Client Computing Architectures, Technical Report CUCS-022-00, Department of Computer Science, Columbia University, New York, 2000. Witryna internetowa: https://academiccommons.columbia.edu/doi/10.7916/D8Z329VF, stan z 11.12.2026.
+3. OWASP Foundation, A01:2021 – Broken Access Control (OWASP Top 10). Witryna internetowa: https://owasp.org/Top10/A01_2021-Broken_Access_Control/, stan z 11.12.2026.
+4. Fette I., Melnikov A., The WebSocket Protocol, RFC 6455, Internet Engineering Task Force (IETF), 2011. Witryna internetowa: https://datatracker.ietf.org/doc/html/rfc6455, stan z 11.12.2026.
+5. Isabelli G., Colin E., Board Game Arena – strona główna gry Texas Hold’em. Witryna internetowa: https://boardgamearena.com/gamepanel?game=texasholdem, stan z 12.12.2026.
+6. Futrega M., Kurnik.pl – strona główna gry „Dureń”. Witryna internetowa: https://www.kurnik.pl/duren/, stan z 12.12.2026.
+7. PlayingCards.io LLC, PlayingCards.io – strona gry „Szachy”. Witryna internetowa: https://playingcards.io/@playingcardsio/chess, stan z 12.12.2026.
+8. Rio Gaming, Inc., Poker Now – strona główna. Witryna internetowa: https://www.pokernow.com/home, stan z 12.12.2026.
+9. Mozilla Developer Network (MDN), Server-sent events – Web APIs. Witryna internetowa: https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events , stan z 13.12.2026.
+10. Stack Overflow, 2025 Stack Overflow Developer Survey – Technology: Most Popular Technologies (Databases). Witryna internetowa: https://survey.stackoverflow.co/2025/technology#most-popular-technologies-database-database-prof, stan z 13.12.2026.
+11. PostgreSQL Global Development Group, PostgreSQL 17 Documentation – Chapter 13. Concurrency Control. Witryna internetowa: https://www.postgresql.org/docs/17/mvcc.html, stan z 13.12.2026.
+12. Redis Ltd., Redis Documentation – Pub/Sub, https://redis.io/docs/latest/develop/pubsub/, stan z 13.12.2026.
+13. Django Software Foundation, Django Documentation – The „batteries included” philosophy (contrib packages). Witryna internetowa: https://docs.djangoproject.com/en/6.1/ref/contrib/, stan z 13.12.2026.
+14. Django Software Foundation, Django Documentation – Asynchronous support. Witryna internetowa: https://docs.djangoproject.com/en/6.1/topics/async/, stan z 13.12.2026.
+15. Django Software Foundation, Django Channels 4.3 Documentation. Witryna internetowa: https://channels.readthedocs.io/en/latest/, stan z 13.12.2026.
+16. Ramírez S., FastAPI Documentation. Witryna internetowa: https://fastapi.tiangolo.com/, stan z 13.12.2026.
+17. Pallets Projects, Flask Documentation (3.1.x). Witryna internetowa: https://flask.palletsprojects.com/, stan z 13.12.2026.
+18. Django Software Foundation, Django Documentation (6.1). Witryna internetowa: https://docs.djangoproject.com/en/6.1/, stan z 13.12.2026.
+19. Fielding R. T., Architectural Styles and the Design of Network-based Software Architectures, rozprawa doktorska, University of California, Irvine, 2000. Witryna internetowa: https://ics.uci.edu/~fielding/pubs/dissertation/top.htm, stan z 14.12.2026.
+20. GraphQL Foundation, GraphQL FAQ – General. Witryna internetowa: https://graphql.org/faq/general/#how-does-graphql-affect-my-products-performance, stan z 14.12.2026.
+21. Christie T., Django REST Framework Documentation. Witryna internetowa: https://www.django-rest-framework.org/, stan z 14.12.2026.
+22. Fielding R., Nottingham M., Reschke J. (red.), HTTP Semantics (RFC 9110), Internet Engineering Task Force (IETF), 2022. Witryna internetowa: https://www.rfc-editor.org/rfc/rfc9110.html#name-methods, stan z 14.12.2026.
+23. Cloud Native Computing Foundation, The State of gRPC-Web (gRPC Blog). Witryna internetowa: https://grpc.io/blog/state-of-grpc-web/, stan z 14.12.2026.
+Wymagania — Pozycje w literaturze: Czcionka: standardowa (Times New Roman 12 pkt) | Wyrównanie: obustronne | Wcięcia: z lewej 0,5 cm + specjalne wysunięcie 0,63 cm | Interlinia: 1,5 wiersza | Odstępy: 0 pt | Tytuł dzieła: kursywą (Italic) | Strony WWW bez autora: nazwa organizacji prowadzącej serwis.
+Spis rysunków
+Rys. 2.1. Schemat lokalnej sieci komputerowej5

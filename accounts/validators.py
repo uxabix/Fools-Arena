@@ -42,10 +42,12 @@ RESERVED_USERNAMES = frozenset(
         "foolsarena",
         "fools",
         "arena",
+        "bot",
     }
 )
 
 _ALLOWED_RE = re.compile(r"^[A-Za-z0-9_]+\Z")
+_BOT_NAME_RE = re.compile(r"^bot\d+\Z")
 _HTML_RE = re.compile(r"[<>&\"'`]")
 _URL_RE = re.compile(
     r"(https?:)|(www\.)|([A-Za-z0-9-]+\.[A-Za-z]{2,})|[/\\@]",
@@ -54,20 +56,24 @@ _URL_RE = re.compile(
 
 
 def is_reserved_username(username):
-    """Return whether ``username`` matches a reserved word.
+    """Return whether ``username`` matches a reserved word or bot name pattern.
 
-    Comparison ignores case and underscores, so ``Ad_min`` is reserved
-    because it collapses to ``admin``.
+    Comparison ignores case and underscores, so ``Ad_min`` and ``bot_9`` are
+    reserved (``bot`` followed by digits belongs to system bot accounts).
 
     Args:
         username (str): Candidate name.
 
     Returns:
-        bool: True when the name must not be given to a new account.
+        bool: True when the name must not be given to a new human account.
     """
     folded = (username or "").casefold()
     squashed = folded.replace("_", "")
-    return folded in RESERVED_USERNAMES or squashed in RESERVED_USERNAMES
+    return (
+        folded in RESERVED_USERNAMES
+        or squashed in RESERVED_USERNAMES
+        or bool(_BOT_NAME_RE.match(squashed))
+    )
 
 
 def validate_username_format(value):

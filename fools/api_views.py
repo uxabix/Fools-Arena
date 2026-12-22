@@ -17,14 +17,21 @@ from chat.models import Message
 from chat.services import (
     assert_can_send_message,
     broadcast_chat_message,
+    blocked_sender_ids,
     get_lobby_chat,
+    lobby_line_for_viewer,
     message_page,
     message_payload,
     page_limit,
     parse_message_id,
 )
-from fools.models import Game, Lobby, LobbyPlayer
+from fools.models import Game, GameDeck, GamePlayer, Lobby, LobbyPlayer
 from fools.realtime import broadcast_lobby
+from fools.state_cache import (
+    game_state_generation,
+    read_cached_game_state,
+    store_cached_game_state,
+)
 from fools.serializers import (
     AttackSerializer,
     DefendSerializer,
@@ -288,15 +295,38 @@ class GameStateAPI(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, game_id):
-        game = get_object_or_404(Game, id=game_id)
-        if not game.players.filter(user=request.user).exists():
+        game = get_object_or_404(Game.objects.only("id", "status"), id=game_id)
+        if not GamePlayer.objects.filter(fools_id=game_id, user=request.user).exists():
             return Response(
                 {"detail": "Not a player in this game"},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        release_finished_seats(game)
-        game.refresh_from_db()
-        return Response(serialize_game(game, request.user))
+        generation = game_state_generation(game.id)
+        cached = read_cached_game_state(game.id, request.user.id, generation)
+        deck_empty = (
+            game.status == "in_progress"
+            and not GameDeck.objects.filter(fools_id=game_id).exists()
+        )
+        if cached is not None and not deck_empty:
+            return Response(cached)
+        if deck_empty:
+            release_finished_seats(game)
+            generation = game_state_generation(game.id)
+            cached = read_cached_game_state(game.id, request.user.id, generation)
+            if cached is not None:
+                return Response(cached)
+        game = get_object_or_404(
+            Game.objects.select_related(
+                "trump_card__suit",
+                "trump_card__rank",
+                "lobby",
+                "lobby__settings",
+            ),
+            id=game_id,
+        )
+        payload = serialize_game(game, request.user, refresh_counts=False)
+        store_cached_game_state(game.id, request.user.id, generation, payload)
+        return Response(payload)
 
 
 class GameAttackAPI(APIView):
@@ -474,7 +504,11 @@ class LobbyMessagesAPI(APIView):
             before_id=before_id,
             limit=page_limit(request.GET.get("limit"), default=40),
         )
-        payload = [message_payload(m) for m in rows]
+        blocked = blocked_sender_ids(request.user)
+        payload = [
+            lobby_line_for_viewer(message, request.user, blocked_ids=blocked)
+            for message in rows
+        ]
         if request.GET.get("envelope") == "1":
             return Response(
                 {
