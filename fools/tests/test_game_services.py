@@ -584,6 +584,91 @@ def test_transfer_swaps_roles_when_only_two_play(durak_deck_36, user_factory):
 
 
 @pytest.mark.django_db
+def test_bito_waits_until_the_other_throwers_confirm(durak_deck_36, user_factory):
+    """A beaten wave stays up until every seat that may throw in has confirmed."""
+    attacker = user_factory(username="bito_wait_a")
+    defender = user_factory(username="bito_wait_b")
+    nxt = user_factory(username="bito_wait_c")
+    lobby = Lobby.objects.create(owner=attacker, name="bito-wait", status="playing")
+    LobbySettings.objects.create(lobby=lobby, max_players=3, card_count=36)
+    trump = Card.objects.filter(special_card__isnull=True, rank__value=14).first()
+    game = Game.objects.create(
+        lobby=lobby,
+        trump_card=trump,
+        status="in_progress",
+        runtime_state={
+            "phase": PHASE_BUILD,
+            "attacker_id": str(attacker.id),
+            "defender_id": str(defender.id),
+        },
+    )
+    for seat, user in enumerate((attacker, defender, nxt), start=1):
+        GamePlayer.objects.create(fools=game, user=user, seat_position=seat, cards_remaining=1)
+    six = Card.objects.filter(rank__value=6, suit__name="Hearts", special_card__isnull=True).first()
+    cover = Card.objects.filter(rank__value=10, suit__name="Hearts", special_card__isnull=True).first()
+    throw_in = Card.objects.filter(rank__value=6, special_card__isnull=True).exclude(id=six.id).first()
+    spare = list(
+        Card.objects.filter(special_card__isnull=True).exclude(
+            id__in=[six.id, cover.id, throw_in.id, trump.id]
+        )[:2]
+    )
+    TableCard.objects.create(fools=game, attack_card=six, defense_card=cover)
+    PlayerHand.objects.create(fools=game, player=attacker, card=spare[0], order_in_hand=1)
+    PlayerHand.objects.create(fools=game, player=defender, card=spare[1], order_in_hand=1)
+    PlayerHand.objects.create(fools=game, player=nxt, card=throw_in, order_in_hand=1)
+
+    bito(game, attacker)
+    game.refresh_from_db()
+    passed = [str(item) for item in (game.runtime_state.get("passed_ids") or [])]
+    assert TableCard.objects.filter(fools=game).exists()
+    assert game.runtime_state["phase"] == PHASE_BUILD
+    assert str(attacker.id) in passed
+    assert str(nxt.id) not in passed
+
+    play_attack(game, nxt, [throw_in.id])
+    game.refresh_from_db()
+    assert TableCard.objects.filter(fools=game).count() == 2
+    assert game.runtime_state.get("passed_ids") == []
+
+
+@pytest.mark.django_db
+def test_last_throw_confirm_discards_a_beaten_wave(durak_deck_36, user_factory):
+    """Once the attacker and the other thrower have both confirmed, the wave ends."""
+    attacker = user_factory(username="bito_done_a")
+    defender = user_factory(username="bito_done_b")
+    nxt = user_factory(username="bito_done_c")
+    lobby = Lobby.objects.create(owner=attacker, name="bito-done", status="playing")
+    LobbySettings.objects.create(lobby=lobby, max_players=3, card_count=36)
+    trump = Card.objects.filter(special_card__isnull=True, rank__value=14).first()
+    game = Game.objects.create(
+        lobby=lobby,
+        trump_card=trump,
+        status="in_progress",
+        runtime_state={
+            "phase": PHASE_BUILD,
+            "attacker_id": str(attacker.id),
+            "defender_id": str(defender.id),
+        },
+    )
+    for seat, user in enumerate((attacker, defender, nxt), start=1):
+        GamePlayer.objects.create(fools=game, user=user, seat_position=seat, cards_remaining=1)
+    six = Card.objects.filter(rank__value=6, suit__name="Hearts", special_card__isnull=True).first()
+    cover = Card.objects.filter(rank__value=10, suit__name="Hearts", special_card__isnull=True).first()
+    spare = list(
+        Card.objects.filter(special_card__isnull=True).exclude(id__in=[six.id, cover.id, trump.id])[:2]
+    )
+    TableCard.objects.create(fools=game, attack_card=six, defense_card=cover)
+    PlayerHand.objects.create(fools=game, player=attacker, card=spare[0], order_in_hand=1)
+    PlayerHand.objects.create(fools=game, player=nxt, card=spare[1], order_in_hand=1)
+
+    bito(game, attacker)
+    pass_throw(game, nxt)
+    game.refresh_from_db()
+    assert not TableCard.objects.filter(fools=game).exists()
+    assert game.runtime_state["phase"] == PHASE_BETWEEN
+
+
+@pytest.mark.django_db
 def test_take_passes_the_attack_to_the_next_seat(durak_deck_36, user_factory):
     """After a take, the seat after the taker opens, and the attacker defends."""
     attacker = user_factory(username="take3_a")

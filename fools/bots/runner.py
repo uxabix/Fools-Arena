@@ -178,7 +178,14 @@ def build_bot_state(game: Game) -> BotState | None:
         thrower = _thrower(game, settings, attacker_id, defender_id, table)
         if thrower is not None:
             return _state(game, thrower, "throw", table, settings, room)
-    if table and attacker.user.is_bot and not _human_can_throw(game):
+    pending = pending_passers(game)
+    bot_pending = [uid for uid in pending if by_id[uid].user.is_bot]
+    if bot_pending:
+        actor = attacker_id if attacker_id in bot_pending else bot_pending[0]
+        if actor == attacker_id:
+            return _state(game, actor, "bito", table, settings, 0)
+        return _state(game, actor, "pass", table, settings, 0)
+    if table and attacker.user.is_bot and not pending:
         return _state(game, attacker.user_id, "bito", table, settings, 0)
     return None
 
@@ -308,38 +315,17 @@ def _table(game) -> list[TableRow]:
 
 
 def _human_can_throw(game) -> bool:
-    """Return whether a person may still add a card to a beaten wave.
+    """Return whether a person still has to finish throwing on this wave.
 
     Args:
-        game: Match whose table is fully beaten.
+        game: Match whose table is fully beaten, or that is being taken.
 
     Returns:
-        True when that person holds a matching rank and the table can take it.
+        True when a person still has to throw in or confirm they are done.
     """
-    rs = _rs(game)
-    if "attacker_id" not in rs or "defender_id" not in rs:
-        return False
-    attacker_id = UUID(rs["attacker_id"])
-    defender_id = UUID(rs["defender_id"])
-    table = _table(game)
-    if not table or any(not row.defended for row in table):
-        return False
-    if _room(game, defender_id, table) < 1:
-        return False
-    settings = game.lobby.settings
-    ranks = _shown_ranks(game)
-    allowed = {attacker_id}
-    others = {row.user_id for row in _player_circle(game)} - {attacker_id, defender_id}
-    if settings.neighbor_throw_only:
-        allowed |= _neighbor_user_ids(game, defender_id) & others
-    else:
-        allowed |= others
-    allowed.discard(defender_id)
-    for user_id in allowed:
-        player = game.players.select_related("user").get(user_id=user_id)
-        if player.user.is_bot:
-            continue
-        if any(card.rank in ranks for card in _hand(game, user_id)):
+    for user_id in pending_passers(game):
+        player = game.players.select_related("user").filter(user_id=user_id).first()
+        if player is not None and not player.user.is_bot:
             return True
     return False
 

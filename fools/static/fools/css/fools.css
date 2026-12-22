@@ -3477,6 +3477,11 @@
   opacity: 0.55;
 }
 
+.play-page--classic .play-hand-fan__inner.is-reordering .play-card--hand {
+  -webkit-transition: none;
+  transition: none;
+}
+
 .play-page--classic .play-card--hand.is-error {
   animation: play-card-error 0.62s ease-in-out;
   outline: 3px solid #ef5350;
@@ -5758,7 +5763,7 @@ body.chat-screen .chat-app .chat-jump {
     padding: 0.35rem 0;
     border: 5px solid #4a3220;
     border-radius: 16px;
-    overflow: hidden;
+    overflow: visible;
   }
 
   body.play-screen .play-felt__inner {
@@ -6066,13 +6071,27 @@ body.chat-screen .chat-app .chat-jump {
 
 .site-header__unread {
   display: none;
+  align-items: center;
+  gap: 0.3rem;
   margin-left: auto;
   text-decoration: none;
+  color: var(--game-text);
 }
 
 .site-header__unread:hover,
 .site-header__unread:focus {
   text-decoration: none;
+  color: #fff;
+}
+
+.site-header__unread-icon {
+  display: block;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
 }
 
 .site-nav-collapse {
@@ -6134,6 +6153,7 @@ html.nav-collapsed .site-nav-toggle {
 
 html.nav-collapsed .site-header__unread {
   display: inline-flex;
+  margin-left: auto;
 }
 
 html.nav-collapsed .site-nav-collapse {
@@ -6143,7 +6163,7 @@ html.nav-collapsed .site-nav-collapse {
 }
 
 html.nav-collapsed .site-header__unread + .site-nav-collapse {
-  margin-left: 0;
+  margin-left: 0.15rem;
 }
 
 html.nav-collapsed .site-nav-collapse__icon {
@@ -6296,4 +6316,257 @@ html.nav-collapsed body.chat-screen .site-header {
     padding: 0.15rem 0.4rem;
     margin: 0;
   }
-}
+  }
+
+  @media (min-width: 900px) and (max-height: 820px) {
+    body.play-screen {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    body.play-screen .site-shell {
+      box-sizing: border-box;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      padding: 0 0.75rem 0.25rem;
+      overflow: hidden;
+    }
+
+    body.play-screen .site-header {
+      gap: 0.25rem 0.5rem;
+      padding: 0.2rem 0.65rem;
+      margin: 0.25rem 0 0.4rem;
+    }
+
+    body.play-screen .site-brand {
+      gap: 0.4rem;
+      font-size: 1.1rem;
+    }
+
+    body.play-screen .site-brand__mark {
+      width: 1.75rem;
+      height: 1.75rem;
+      font-size: 0.9rem;
+    }
+
+    body.play-screen .site-nav__track {
+      gap: 0.15rem;
+      padding: 0.15rem;
+    }
+
+    body.play-screen .site-nav__link {
+      min-height: 2rem;
+      padding: 0.3rem 0.7rem;
+      font-size: 0.82rem;
+    }
+
+    body.play-screen .site-main {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    body.play-screen .site-footer {
+      display: none;
+    }
+
+    body.play-screen .play-page--classic {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+      box-sizing: border-box;
+      padding: 0 0 0.2rem;
+      font-size: 1rem;
+      overflow: visible;
+    }
+
+    body.play-screen .play-classic-bar {
+      margin-bottom: 0.2rem;
+      gap: 0.15rem 0.35rem;
+    }
+
+    body.play-screen .play-classic-bar .play-leave {
+      min-height: 1.9rem;
+      padding: 0.15rem 0.55rem;
+      font-size: 0.76rem;
+    }
+
+    body.play-screen .play-classic-layout {
+      flex: 1 1 auto;
+      min-height: 0;
+      gap: 0.2rem;
+      overflow: visible;
+    }
+
+    body.play-screen .play-ring {
+      flex: 0 0 auto;
+      min-height: 0;
+    }
+
+    body.play-screen .play-ring__body,
+    body.play-screen .play-ring__main {
+      min-height: 0;
+    }
+
+    body.play-screen .play-my-area {
+      flex: 0 0 auto;
+    }
+
+    body.play-screen .play-ring__body {
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    body.play-screen .play-seat-bin--north {
+      height: 4.5rem;
+      min-height: 0;
+      margin-bottom: -2rem;
+      overflow: visible;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent {
+      gap: 0.05rem;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__backs {
+      margin-top: -0.75rem;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__back {
+      margin-left: -30px;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__back .play-card-svg {
+      width: 40px;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__portrait {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__name {
+      margin-top: 0.1rem;
+      font-size: 0.9rem;
+    }
+
+    body.play-screen .play-seat-bin--north .play-opponent__meta,
+    body.play-screen .play-seat-bin--north .play-opponent__duty {
+      font-size: 0.72rem;
+    }
+
+    body.play-screen .play-felt__inner {
+      height: clamp(8.5rem, calc(100dvh - 27.5rem), 20rem);
+    }
+
+    body.play-screen .play-felt-center {
+      padding: 0.5rem clamp(3.5rem, 8vw, 5rem);
+    }
+
+    body.play-screen .play-table-grid {
+      gap: 0.35rem;
+    }
+
+    body.play-screen .play-table-stack {
+      width: 3.8rem;
+      min-height: 5.4rem;
+    }
+
+    body.play-screen .play-table-pair {
+      padding: 0.25rem 0.3rem;
+    }
+
+    body.play-screen .play-card--table .play-card-svg {
+      width: 56px;
+    }
+
+    body.play-screen .play-card--placeholder {
+      min-width: 56px;
+      min-height: 78px;
+    }
+
+    body.play-screen .play-deck-trump,
+    body.play-screen .play-discard {
+      width: clamp(3.5rem, 5vw, 4.5rem);
+    }
+
+    body.play-screen .play-deck-trump-pile {
+      width: clamp(4.2rem, 6vw, 5.5rem);
+      height: clamp(4rem, 6vw, 5.25rem);
+    }
+
+    body.play-screen .play-deck-stack__layer .play-card-svg,
+    body.play-screen .play-trump-card--under-deck .play-card-svg,
+    body.play-screen .play-discard__back .play-card-svg,
+    body.play-screen .play-discard__top .play-card-svg {
+      width: 48px;
+    }
+
+    body.play-screen .play-discard__stack {
+      width: 3.8rem;
+      height: 5.25rem;
+    }
+
+    body.play-screen .play-my-area {
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+      column-gap: 0.55rem;
+      row-gap: 0.1rem;
+    }
+
+    body.play-screen .play-hint {
+      grid-column: 3;
+      grid-row: 1;
+      min-height: 0;
+      margin: 0;
+      padding: 0 5rem 0 0;
+      font-size: 0.82rem;
+      line-height: 1.2;
+    }
+
+    body.play-screen .play-sending {
+      position: static;
+      grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      align-self: center;
+      min-height: 0;
+      margin: 0;
+      font-size: 0.72rem;
+    }
+
+    body.play-screen .play-hand-fan {
+      height: clamp(11rem, calc(100dvh - 24rem), 11.5rem);
+      padding: 0.2rem 0.15rem;
+    }
+
+    body.play-screen .play-hand-fan__inner {
+      padding: 1.3rem var(--hand-inset, 2.75rem) 2.5rem;
+    }
+
+    body.play-screen .play-card--hand {
+      transform: translateX(var(--fan-x, 0px)) translateY(calc(var(--fan-y, 0px) * 1.5))
+        rotate(var(--fan-rot, 0deg));
+    }
+
+    body.play-screen .play-card--hand.is-selected {
+      transform: translateX(var(--fan-x, 0px)) translateY(calc(var(--fan-y, 0px) * 1.5 - 8px))
+        rotate(var(--fan-rot, 0deg)) scale(1.06);
+    }
+
+    body.play-screen .play-hand-help {
+      margin: 0.1rem 0 0;
+      font-size: 0.72rem;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.play-screen .play-log.is-open,
+    body.play-screen .play-table-chat.is-open {
+      max-height: 42%;
+    }
+  }

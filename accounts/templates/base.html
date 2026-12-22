@@ -24,11 +24,6 @@
                 <span class="site-brand__mark" aria-hidden="true">♠</span>
                 <span class="site-brand__text">Fools Arena</span>
             </a>
-            {% if user.is_authenticated and chat_unread_count %}
-            <a href="{% url 'chat:inbox' %}" class="site-header__unread" aria-label="{{ chat_unread_count }} unread chat messages">
-                <span class="chat-unread" aria-hidden="true">{{ chat_unread_label }}</span>
-            </a>
-            {% endif %}
             <nav id="site-nav" class="site-nav" aria-label="Main navigation">
                 <div class="site-nav__track">
                     {% if user.is_authenticated %}
@@ -54,6 +49,14 @@
                     {% endif %}
                 </div>
             </nav>
+            {% if user.is_authenticated and chat_unread_count %}
+            <a href="{% url 'chat:inbox' %}" class="site-header__unread" aria-label="{{ chat_unread_count }} unread chat messages">
+                <svg class="site-header__unread-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 19 16.5h-6.2L8 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V8A1.5 1.5 0 0 1 5 6.5z"/>
+                </svg>
+                <span class="chat-unread" aria-hidden="true">{{ chat_unread_label }}</span>
+            </a>
+            {% endif %}
             <button type="button" id="site-nav-collapse" class="site-nav-collapse" aria-expanded="true" aria-controls="site-nav" aria-label="Collapse navigation">
                 <span class="site-nav-collapse__icon" aria-hidden="true"></span>
             </button>

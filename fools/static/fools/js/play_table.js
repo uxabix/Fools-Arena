@@ -764,7 +764,9 @@
   }
 
   function mustConfirm(playerId, rt) {
-    if (!rt || rt.phase !== "taking") return false;
+    if (!rt) return false;
+    var wave = rt.phase === "build" || rt.phase === "defend";
+    if (rt.phase !== "taking" && !(wave && allBeaten())) return false;
     return (rt.pending_ids || []).some(function (id) {
       return String(id) === String(playerId);
     });
@@ -1210,10 +1212,19 @@
       return "Beat " + open + (open === 1 ? " more card" : " more cards") + ", or press Take cards.";
     }
     if (wave && isDef && beaten) {
-      return "All cards are beaten. Waiting for the attacker.";
+      return "All cards are beaten. Waiting for the others to finish throwing.";
     }
-    if (wave && isAtt && beaten) {
+    if (wave && beaten && mustConfirm(uid, rt) && isAtt) {
       return "All cards are beaten — throw in more, or press Beaten.";
+    }
+    if (wave && beaten && mustConfirm(uid, rt)) {
+      return "All cards are beaten — throw in more, or press Done throwing.";
+    }
+    if (wave && beaten) {
+      var waitingThrow = (rt.pending_ids || [])[0];
+      return waitingThrow
+        ? "Waiting for " + nameOf(waitingThrow) + " to finish throwing."
+        : "All cards are beaten. Waiting for the attacker.";
     }
     var throwable = throwableLabels(me, uid, rt);
     if (wave && !isDef && throwable.length) {
@@ -1319,9 +1330,9 @@
     setIdleLabel(takeBtn, "Take cards");
     settleButton(takeBtn, !(show && isDef && !allDefended), false);
     setIdleLabel(bitoBtn, "Beaten");
-    settleButton(bitoBtn, !(show && isAtt && allDefended), false);
+    settleButton(bitoBtn, !(show && isAtt && allDefended && mustConfirm(uid, rt)), false);
     setIdleLabel(doneBtn, "Done throwing");
-    settleButton(doneBtn, !(inProg && mustConfirm(uid, rt)), false);
+    settleButton(doneBtn, !(inProg && mustConfirm(uid, rt) && !isAtt), false);
     if (passBtn) {
       var canPass = show && isDef && !allDefended && transferRoom(1);
       setIdleLabel(passBtn, "Transfer");
@@ -1524,6 +1535,7 @@
   }
 
   var PHONE_HAND = window.matchMedia("(max-width: 899px)");
+  var COMPACT_WIDE_HAND = window.matchMedia("(min-width: 900px) and (max-height: 820px)");
   /** Face art viewBox is 750×1050. */
   var CARD_FACE_RATIO = 1050 / 750;
 
@@ -1647,6 +1659,7 @@
    */
   function handFanMetrics(inner, count) {
     var phone = PHONE_HAND.matches;
+    var compact = !phone && COMPACT_WIDE_HAND.matches;
     var full = inner.clientWidth;
     if (!full || count < 1) {
       if (!phone) {
@@ -1656,11 +1669,13 @@
       }
       return phone
         ? { rotStep: 6, rise: 8, lift: 1.5, xStep: 0, key: "phone" }
-        : { rotStep: 7.25, rise: 16, lift: 3, xStep: 0.85, key: "wide" };
+        : compact
+          ? { rotStep: 7.25, rise: 12, lift: 2, xStep: 0.85, key: "compact-wide" }
+          : { rotStep: 7.25, rise: 16, lift: 3, xStep: 0.85, key: "wide" };
     }
-    var preferred = phone ? 72 : 96;
-    var minW = phone ? 46 : 64;
-    var light = count <= 4 ? 8 : (phone ? 12 : 16);
+    var preferred = phone ? 72 : (compact ? 80 : 96);
+    var minW = phone ? 46 : (compact ? 56 : 64);
+    var light = count <= 4 ? 8 : (phone || compact ? 12 : 16);
     var edge = phoneHandEdgeDegrees(count);
     if (!phone && count > 1) edge = 7.25 * (count - 1) / 2;
     var packed = packHand(full, count, preferred, minW, edge, light);
@@ -1676,7 +1691,12 @@
         packed = packHand(full, count, preferred, minW, flat, light);
       }
     }
-    return applyHandPack(inner, count, packed, phone ? "p" : "w");
+    var fan = applyHandPack(inner, count, packed, phone ? "p" : (compact ? "c" : "w"));
+    if (compact) {
+      fan.rise = 12;
+      fan.lift = 2;
+    }
+    return fan;
   }
 
   /**
@@ -1919,6 +1939,7 @@
     var fan = handFanMetrics(inner, cards.length);
     var fanKey = cards.length + ":" + fan.key;
     var sameFan = ordered && inner.dataset.fan === fanKey;
+    var firstRects = !ordered && inner.childElementCount ? captureHandRects(inner) : null;
     if (!ordered) {
       cards.forEach(function (card) {
         var wrap = findByAttr(inner, "data-cid", card.id);
@@ -1932,7 +1953,67 @@
       else placeHandCard(wrap, card, idx, cards.length, uid, me, rt, trumpSuit, fan);
     });
     inner.dataset.fan = fanKey;
+    if (firstRects) playHandReorder(inner, firstRects);
     publishHandSignal();
+  }
+
+  /** Screen boxes of the cards currently in the fan, keyed by card id. */
+  function captureHandRects(inner) {
+    var rects = {};
+    Array.prototype.forEach.call(inner.children, function (wrap) {
+      var id = wrap.getAttribute("data-cid");
+      if (id) rects[id] = wrap.getBoundingClientRect();
+    });
+    return rects;
+  }
+
+  /**
+   * Slide each card from its previous place to the new fan slot.
+   * @param {HTMLElement} inner
+   * @param {Object.<string, DOMRect>} firstRects
+   */
+  function playHandReorder(inner, firstRects) {
+    if (!motionOk()) return;
+    var moving = [];
+    Array.prototype.forEach.call(inner.children, function (wrap) {
+      if (wrap._reorderAnim) {
+        wrap._reorderAnim.cancel();
+        wrap._reorderAnim = null;
+      }
+      var id = wrap.getAttribute("data-cid");
+      var first = id && firstRects[id];
+      if (!first) return;
+      var last = wrap.getBoundingClientRect();
+      var dx = first.left - last.left;
+      var dy = first.top - last.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      moving.push({ wrap: wrap, dx: dx, dy: dy });
+    });
+    if (!moving.length) return;
+    inner.classList.add("is-reordering");
+    moving.forEach(function (item) {
+      var wrap = item.wrap;
+      var current = window.getComputedStyle(wrap).transform;
+      var from = "translate(" + item.dx.toFixed(1) + "px, " + item.dy.toFixed(1) + "px)";
+      if (current && current !== "none") from += " " + current;
+      var anim = wrap.animate(
+        [
+          { transform: from },
+          { transform: current && current !== "none" ? current : "none" },
+        ],
+        { duration: 280, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" }
+      );
+      wrap._reorderAnim = anim;
+      function clear() {
+        if (wrap._reorderAnim === anim) wrap._reorderAnim = null;
+      }
+      anim.onfinish = clear;
+      anim.oncancel = clear;
+    });
+    window.clearTimeout(inner._reorderTimer);
+    inner._reorderTimer = window.setTimeout(function () {
+      inner.classList.remove("is-reordering");
+    }, 300);
   }
 
   function selectedBeater(me) {
@@ -3122,6 +3203,9 @@
     wireResultPanel();
     var seatLayout = window.matchMedia("(min-width: 900px)");
     seatLayout.addEventListener("change", function () {
+      if (state) render(state.table || []);
+    });
+    COMPACT_WIDE_HAND.addEventListener("change", function () {
       if (state) render(state.table || []);
     });
     var handResizeTimer = null;

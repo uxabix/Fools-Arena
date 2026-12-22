@@ -422,7 +422,7 @@ class GameTakeAPI(APIView):
 
 
 class GamePassAPI(APIView):
-    """Thrower confirms they will not add more cards while the defender takes."""
+    """Thrower confirms they will not add more cards to the current wave."""
 
     permission_classes = [permissions.IsAuthenticated]
 

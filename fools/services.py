@@ -11,7 +11,8 @@ Typical flow:
        other players may still ``play_attack`` (throw-ins) in parallel—no separate
        ``defend`` phase gate. ``take_table`` only declares the take: the cards move
        after every player who can still throw in confirms with ``pass_throw``.
-    #. After the table is fully beaten, attacker ``bito`` discards and rotates roles.
+    #. After the table is fully beaten, the wave ends only after every player who
+       can still throw in confirms. ``bito`` then discards and rotates roles.
 """
 
 from __future__ import annotations
@@ -1390,11 +1391,9 @@ def serialize_game(game: Game, viewer: User, *, refresh_counts: bool = True) -> 
             "defender_id": rs.get("defender_id"),
             "phase": rs.get("phase"),
             "version": int(rs.get("version") or 0),
-            "pending_ids": [str(uid) for uid in pending_passers(game)]
-            if rs.get("phase") == PHASE_TAKING
-            else [],
+            "pending_ids": [str(uid) for uid in pending_passers(game)],
             "passed_ids": [str(uid) for uid in (rs.get("passed_ids") or [])]
-            if rs.get("phase") == PHASE_TAKING
+            if wave_awaits_throw_confirm(game)
             else [],
         },
         "players": players_out,
@@ -1530,10 +1529,10 @@ def play_attack(game: Game, user: User, card_ids: list[UUID]):
         Move.objects.create(turn=turn, table_card=tc, action_type="attack")
 
     _refresh_card_counts(game)
-    if phase == PHASE_TAKING:
-        _save_rs(game, passed_ids=[])
-    else:
+    if phase == PHASE_BETWEEN:
         _save_rs(game)
+    else:
+        _save_rs(game, passed_ids=[])
     _announce_cards(game, user, "attack", cards)
     broadcast_game(game.id, "game_update", {})
     _maybe_finish_game(game)
@@ -1632,7 +1631,10 @@ def defend(game: Game, user: User, table_card_id: UUID, card_id: UUID):
     turn = _ensure_turn(game, user)
     Move.objects.create(turn=turn, table_card=tc, action_type="defend")
     _refresh_card_counts(game)
-    _save_rs(game)
+    if _all_defended(game):
+        _save_rs(game, passed_ids=[])
+    else:
+        _save_rs(game)
     _announce_cards(game, user, "defend", [defense_card])
     broadcast_game(game.id, "game_update", {})
     _maybe_finish_game(game)
@@ -1734,19 +1736,38 @@ def throw_seat_ids(game: Game) -> set[UUID]:
     return allowed
 
 
-def pending_passers(game: Game) -> list[UUID]:
-    """Return throwers who still must confirm during a take.
+def wave_awaits_throw_confirm(game: Game) -> bool:
+    """Return whether throwers still have to confirm before the wave can end.
 
-    A seat with no cards is skipped. Anyone already recorded in
-    ``passed_ids`` is skipped.
+    That is true while the defender is taking, and again after every card
+    on the table has been beaten.
 
     Args:
-        game: Match that may be in the taking phase.
+        game: Match whose phase and table are being checked.
+
+    Returns:
+        True when ``pass_throw`` is the way to finish the current wave.
+    """
+    phase = _rs(game).get("phase")
+    if phase == PHASE_TAKING:
+        return True
+    return phase in (PHASE_BUILD, PHASE_DEFEND) and _all_defended(game)
+
+
+def pending_passers(game: Game) -> list[UUID]:
+    """Return throwers who still must confirm before the wave ends.
+
+    A seat with no cards is skipped. Anyone already recorded in
+    ``passed_ids`` is skipped. The list is empty unless the defender is
+    taking or every card on the table is beaten.
+
+    Args:
+        game: Match that may be waiting on throw-in confirmations.
 
     Returns:
         User ids, in seat order, who have not confirmed.
     """
-    if _rs(game).get("phase") != PHASE_TAKING:
+    if not wave_awaits_throw_confirm(game):
         return []
     passed = {str(item) for item in (_rs(game).get("passed_ids") or [])}
     pending = []
@@ -1819,12 +1840,14 @@ def take_table(game: Game, user: User):
 
 @transaction.atomic
 def pass_throw(game: Game, user: User):
-    """Confirm that this seat will not throw any more cards into a take.
+    """Confirm that this seat will not throw any more cards.
 
-    When no eligible seat is still pending, the defender receives the table.
+    During a take, the defender receives the table once nobody is still
+    pending. After every card is beaten, the same confirmations have to
+    finish before the wave is discarded.
 
     Args:
-        game: Match in the taking phase.
+        game: Match that is taking, or a wave whose cards are all beaten.
         user: Attacker or other thrower.
 
     Raises:
@@ -1834,8 +1857,8 @@ def pass_throw(game: Game, user: User):
     if game.status != "in_progress":
         raise GameError("Game not active", "finished")
     rs = _rs(game)
-    if rs.get("phase") != PHASE_TAKING:
-        raise GameError("Nobody is taking the cards", "phase")
+    if not wave_awaits_throw_confirm(game):
+        raise GameError("Nobody is waiting for throw-in confirmations", "phase")
     if user.id not in throw_seat_ids(game):
         raise GameError("You cannot throw in", "turn")
     if not PlayerHand.objects.filter(fools=game, player=user).exists():
@@ -1851,13 +1874,21 @@ def pass_throw(game: Game, user: User):
     if pending_passers(game):
         broadcast_game(game.id, "game_update", {})
         return
-    defender = game.players.get(user_id=rs["defender_id"]).user
-    _complete_take(game, defender)
+    if rs.get("phase") == PHASE_TAKING:
+        defender = game.players.get(user_id=rs["defender_id"]).user
+        _complete_take(game, defender)
+        return
+    attacker = game.players.get(user_id=rs["attacker_id"]).user
+    _complete_bito(game, attacker)
 
 
 @transaction.atomic
 def bito(game: Game, user: User):
-    """Attacker confirms successful defense; discards table and rotates roles.
+    """Attacker confirms they are done throwing on a beaten table.
+
+    The cards stay until every other seat that may still throw in has
+    also confirmed. The last confirmation discards the table and rotates
+    roles.
 
     Args:
         game: Active game where every row is defended.
@@ -1877,6 +1908,28 @@ def bito(game: Game, user: User):
     if not _all_defended(game):
         raise GameError("Not all cards defended", "state")
 
+    passed = [str(item) for item in (rs.get("passed_ids") or [])]
+    if str(user.id) not in passed:
+        passed.append(str(user.id))
+        _save_rs(game, passed_ids=passed)
+    if pending_passers(game):
+        _publish_play(
+            game,
+            {"action": "pass", "user_id": str(user.id), "username": user.username},
+        )
+        broadcast_game(game.id, "game_update", {})
+        return
+    _complete_bito(game, user)
+
+
+def _complete_bito(game: Game, user: User):
+    """Discard a beaten table and rotate roles after throwers have finished.
+
+    Args:
+        game: Match whose table is fully beaten and confirmed.
+        user: Attacker who ends the wave.
+    """
+    rs = _rs(game)
     _announce_action(game, user, "bito")
     _clear_table_to_discard(game)
     old_att = UUID(rs["attacker_id"])
