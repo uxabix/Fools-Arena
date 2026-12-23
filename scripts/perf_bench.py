@@ -849,6 +849,14 @@ def _format_ms(value: float | int | None) -> str:
     return "—" if value is None else f"{value:.2f} ms"
 
 
+def _format_timing(timing: dict[str, Any]) -> str:
+    return (
+        f"count {timing['count']}; mean {_format_ms(timing['mean_ms'])}; "
+        f"median {_format_ms(timing['median_ms'])}; p95 {_format_ms(timing['p95_ms'])}; "
+        f"min {_format_ms(timing['min_ms'])}; max {_format_ms(timing['max_ms'])}"
+    )
+
+
 def _format_table(rows: list[list[str]]) -> str:
     widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
     border = "+-" + "-+-".join("-" * width for width in widths) + "-+"
@@ -872,27 +880,24 @@ def _make_output_table(report: dict[str, Any]) -> str:
     rows = [
         ["Scenario", "Metric", "Result"],
         ["REST API", "Sequential GET (100)",
-         f"{sequential['successful']}/{sequential['requested']} OK; "
-         f"mean {_format_ms(sequential['timing']['mean_ms'])}, "
-         f"p95 {_format_ms(sequential['timing']['p95_ms'])}"],
+         f"requested {sequential['requested']}; HTTP 200 {sequential['successful']}; "
+         f"failed {sequential['failed']}; statuses {sequential['status_counts']}"],
+        ["REST API", "Sequential GET latency", _format_timing(sequential["timing"])],
         ["REST API", "Parallel GET (50)",
-         f"{parallel['successful']}/{parallel['requested']} OK; "
-         f"mean {_format_ms(parallel['timing']['mean_ms'])}, "
-         f"p95 {_format_ms(parallel['timing']['p95_ms'])}; "
-         f"total {_format_ms(parallel['wall_ms'])}"],
-        ["WebSocket", "Delivery to all participants",
-         f"{websocket['received_deliveries']}/{websocket['expected_deliveries']}; "
-         f"mean {_format_ms(broadcast['mean_ms'])}, "
-         f"p95 {_format_ms(broadcast['p95_ms'])}"],
-        ["WebSocket", "Until last participant",
-         f"mean {_format_ms(round_trip['mean_ms'])}, "
-         f"p95 {_format_ms(round_trip['p95_ms'])}"],
+         f"requested {parallel['requested']}; HTTP 200 {parallel['successful']}; "
+         f"failed {parallel['failed']}; statuses {parallel['status_counts']}"],
+        ["REST API", "Parallel GET latency", _format_timing(parallel["timing"])],
+        ["REST API", "Parallel GET total time", _format_ms(parallel["wall_ms"])],
+        ["WebSocket", "Deliveries", f"{websocket['received_deliveries']}/{websocket['expected_deliveries']}"],
+        ["WebSocket", "Per-delivery latency", _format_timing(broadcast)],
+        ["WebSocket", "Until last participant", _format_timing(round_trip)],
+        ["Concurrency", "Requests", f"{concurrency.get('requests', 0)}"],
         ["Concurrency", "HTTP 200 / HTTP 400",
          f"{concurrency.get('accepted_200', 0)} / {concurrency.get('rejected_400', 0)}"],
-        ["Concurrency", "Status codes",
-         str(concurrency.get("status_counts") or "—")],
-        ["Concurrency", "State check",
-         "PASSED" if concurrency.get("passed") else "FAILED"],
+        ["Concurrency", "Status codes", str(concurrency.get("status_counts") or "—")],
+        ["Concurrency", "Request latency", _format_timing(concurrency.get("request_latency", _timing_summary([])))],
+        ["Concurrency", "Total elapsed", _format_ms(concurrency.get("elapsed_ms"))],
+        ["Concurrency", "State check", "PASSED" if concurrency.get("passed") else "FAILED"],
     ]
     return _format_table(rows)
 
@@ -963,6 +968,9 @@ def _print_output(report: dict[str, Any], output_format: str) -> None:
             print(f"WebSocket: {error}")
         for error in report["concurrency"].get("errors", []):
             print(f"Concurrency: {error}")
+        for scenario_name in ("sequential", "parallel"):
+            for error in report["rest"][scenario_name].get("errors", []):
+                print(f"REST {scenario_name}: {error}")
         if report["concurrency"].get("reason"):
             print(f"Concurrency: {report['concurrency']['reason']}")
         checks = report["concurrency"].get("state_checks", {}).get("checks", {})
