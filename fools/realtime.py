@@ -7,6 +7,7 @@ and :class:`fools.consumers.GameConsumer` can relay payloads to browsers.
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.db import transaction
 
 
 def _send_group(group: str, message: dict):
@@ -61,6 +62,10 @@ def broadcast_lobby(lobby_id, event: str, payload: dict | None = None):
 def broadcast_game(game_id, event: str, payload: dict | None = None):
     """Notify every subscriber of a running table.
 
+    The generation bump and the socket fan-out wait until the current
+    transaction commits. A client that reloads the table as soon as it
+    hears the event then reads the saved rows, not the previous snapshot.
+
     Args:
         game_id: UUID of the :class:`~fools.models.Game`.
         event: Short event name (e.g. ``\"game_update\"``).
@@ -68,8 +73,11 @@ def broadcast_game(game_id, event: str, payload: dict | None = None):
     """
     from fools.state_cache import bump_game_state_cache
 
-    bump_game_state_cache(game_id)
-    _send_group(
-        f"game_{game_id}",
-        {"event": event, "payload": payload or {}},
-    )
+    game_key = str(game_id)
+    message = {"event": event, "payload": payload or {}}
+
+    def send():
+        bump_game_state_cache(game_key)
+        _send_group(f"game_{game_key}", message)
+
+    transaction.on_commit(send)

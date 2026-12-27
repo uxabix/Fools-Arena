@@ -394,7 +394,9 @@ class TestGameMoveAPI:
         assert second.status_code == status.HTTP_400_BAD_REQUEST
         assert TableCard.objects.filter(fools=game, attack_card=six).count() == 1
 
-    def test_state_get_sees_the_table_after_an_attack(self, api, test_user, second_user, durak_deck_36):
+    def test_state_get_sees_the_table_after_an_attack(
+        self, api, test_user, second_user, durak_deck_36, django_capture_on_commit_callbacks
+    ):
         game = _table(test_user, second_user)
         six = _card("Hearts", 6)
         _seat(game, test_user, 1, six)
@@ -403,11 +405,12 @@ class TestGameMoveAPI:
         before = api.get(reverse("api-fools-state", kwargs={"game_id": game.id}))
         assert before.status_code == status.HTTP_200_OK
         assert before.data["table"] == []
-        played = api.post(
-            reverse("api-fools-attack", kwargs={"game_id": game.id}),
-            {"card_ids": [str(six.id)]},
-            format="json",
-        )
+        with django_capture_on_commit_callbacks(execute=True):
+            played = api.post(
+                reverse("api-fools-attack", kwargs={"game_id": game.id}),
+                {"card_ids": [str(six.id)]},
+                format="json",
+            )
         assert played.status_code == status.HTTP_200_OK
         after = api.get(reverse("api-fools-state", kwargs={"game_id": game.id}))
         assert after.status_code == status.HTTP_200_OK

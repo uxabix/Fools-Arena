@@ -325,7 +325,8 @@ class GameStateAPI(APIView):
             id=game_id,
         )
         payload = serialize_game(game, request.user, refresh_counts=False)
-        store_cached_game_state(game.id, request.user.id, generation, payload)
+        if game_state_generation(game.id) == generation:
+            store_cached_game_state(game.id, request.user.id, generation, payload)
         return Response(payload)
 
 

@@ -1332,7 +1332,11 @@
     setIdleLabel(bitoBtn, "Beaten");
     settleButton(bitoBtn, !(show && isAtt && allDefended && mustConfirm(uid, rt)), false);
     setIdleLabel(doneBtn, "Done throwing");
-    settleButton(doneBtn, !(inProg && mustConfirm(uid, rt) && !isAtt), false);
+    settleButton(
+      doneBtn,
+      !(inProg && mustConfirm(uid, rt) && (!isAtt || rt.phase === "taking")),
+      false
+    );
     if (passBtn) {
       var canPass = show && isDef && !allDefended && transferRoom(1);
       setIdleLabel(passBtn, "Transfer");
@@ -2526,10 +2530,18 @@
     });
   }
 
+  function stateVersion(snapshot) {
+    return snapshot && snapshot.runtime ? snapshot.runtime.version : null;
+  }
+
+  function isOlderState(next) {
+    var nextVersion = stateVersion(next);
+    var currentVersion = stateVersion(state);
+    return nextVersion != null && currentVersion != null && nextVersion < currentVersion;
+  }
+
   function applyState(next, clearSelection) {
-    var nextVersion = next && next.runtime ? next.runtime.version : null;
-    var currentVersion = state && state.runtime ? state.runtime.version : null;
-    if (nextVersion != null && currentVersion != null && nextVersion < currentVersion) {
+    if (isOlderState(next)) {
       return Promise.resolve();
     }
     var clearKind = pendingClear;
@@ -2556,6 +2568,7 @@
       wait = animateClear(clearKind, takerId);
     }
     return wait.then(function () {
+      if (isOlderState(next)) return;
       var previousTable = previous && previous.table ? previous.table : [];
       var plan = planDeal(previous, next, clearKind === "take");
       state = next;
