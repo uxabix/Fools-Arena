@@ -243,6 +243,13 @@
     return "Waiting";
   }
 
+  function playerProfileHref(player) {
+    if (!player || player.is_bot) return "";
+    var name = String(player.username || "");
+    if (!/^[A-Za-z0-9_]{3,30}$/.test(name)) return "";
+    return "/accounts/players/" + encodeURIComponent(name) + "/";
+  }
+
   /** Two letters for a seat that has no avatar image. */
   function avatarInitials(username) {
     var letters = String(username || "").match(/[0-9A-Za-z\u0400-\u04FF]/g) || [];
@@ -492,11 +499,7 @@
       }
     }
     paintOpponentAvatar(div, player);
-    var name = div.querySelector(".play-opponent__name");
-    if (name) {
-      name.textContent = player.username || "";
-      name.title = player.username || "";
-    }
+    paintOpponentProfile(div, player);
     var hidden = inboundOpp && inboundOpp[String(player.user_id)] ? inboundOpp[String(player.user_id)] : 0;
     var n = Math.max(0, (player.cards_remaining != null ? player.cards_remaining : 0) - hidden);
     var place = seatPlace(index, total, player.user_id, uid, rt);
@@ -515,6 +518,48 @@
     }
     var backs = div.querySelector(".play-opponent__backs");
     if (backs) syncOpponentBacks(backs, n, player.user_id);
+  }
+
+  function paintOpponentProfile(div, player) {
+    var href = playerProfileHref(player);
+    var label = href ? "Open profile of " + (player.username || "player") : "";
+    var name = div.querySelector(".play-opponent__name");
+    if (name) {
+      if (href && name.tagName !== "A") {
+        var nameLink = document.createElement("a");
+        nameLink.className = name.className;
+        name.replaceWith(nameLink);
+        name = nameLink;
+      } else if (!href && name.tagName === "A") {
+        var nameText = document.createElement("span");
+        nameText.className = name.className;
+        name.replaceWith(nameText);
+        name = nameText;
+      }
+      name.textContent = player.username || "";
+      name.title = player.username || "";
+      if (href) {
+        name.href = href;
+        name.setAttribute("aria-label", label);
+      } else {
+        name.removeAttribute("aria-label");
+      }
+    }
+    var portrait = div.querySelector(".play-opponent__portrait");
+    var avatar = portrait && portrait.querySelector(".play-opponent__avatar");
+    var wrap = portrait && portrait.querySelector("a.play-opponent__profile");
+    if (href && avatar) {
+      if (!wrap) {
+        wrap = document.createElement("a");
+        wrap.className = "play-opponent__profile";
+        avatar.replaceWith(wrap);
+        wrap.appendChild(avatar);
+      }
+      wrap.href = href;
+      wrap.setAttribute("aria-label", label);
+    } else if (wrap && avatar) {
+      wrap.replaceWith(avatar);
+    }
   }
 
   function signalsOn() {

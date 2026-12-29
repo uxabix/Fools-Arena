@@ -353,6 +353,13 @@
     }, 1200);
   }
 
+  function profileHref(player) {
+    if (!player || player.is_bot) return "";
+    var name = player.username || "";
+    if (!/^[A-Za-z0-9_]{3,30}$/.test(name)) return "";
+    return "/accounts/players/" + encodeURIComponent(name) + "/";
+  }
+
   function renderPlayers(lobby, seated, ready, max, quiet) {
     var announcements = [];
     var nextStatuses = {};
@@ -372,9 +379,14 @@
       }
       var identity = document.createElement("div");
       identity.className = "lobby-player__identity";
-      var name = document.createElement("span");
+      var href = !uuidEq(player.user_id, uidStr()) ? profileHref(player) : "";
+      var name = document.createElement(href ? "a" : "span");
       name.className = "lobby-player__name";
       name.textContent = player.username;
+      if (href) {
+        name.href = href;
+        name.setAttribute("aria-label", "Open profile of " + (player.username || "player"));
+      }
       identity.appendChild(name);
       if (uuidEq(lobby.owner_id, player.user_id)) {
         identity.appendChild(badge("Host", "lobby-badge lobby-badge--host"));

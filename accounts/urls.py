@@ -17,6 +17,7 @@ from .views import (
     confirm_email_view,
     login_view,
     logout_view,
+    player_block_view,
     player_profile_view,
     profile_view,
     register_done_view,
@@ -52,5 +53,6 @@ urlpatterns = [
     ),
     path('profile/', profile_view, name='profile'),
     path('players/<str:username>/', player_profile_view, name='player-profile'),
+    path('players/<str:username>/block/', player_block_view, name='player-block'),
     path('logout/', logout_view, name='logout'),
 ]

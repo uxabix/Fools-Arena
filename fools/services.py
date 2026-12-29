@@ -1357,6 +1357,7 @@ def serialize_game(game: Game, viewer: User, *, refresh_counts: bool = True) -> 
                 "user_id": str(gp.user_id),
                 "username": gp.user.username,
                 "avatar_url": gp.user.avatar_url or "",
+                "is_bot": gp.user.is_bot,
                 "seat_position": gp.seat_position,
                 "cards_remaining": gp.cards_remaining,
                 "hand": hand,

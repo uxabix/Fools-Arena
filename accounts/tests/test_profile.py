@@ -6,6 +6,7 @@ from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
 
+from accounts.models import Block
 from fools.models import GamePlayer, LobbyPlayer
 
 
@@ -45,6 +46,45 @@ class TestProfilePage:
         assert "hidden@example.com" not in html
         assert "Current password" not in html
         assert 'name="other_username"' in html
+        assert ">Block<" in html
+        assert ">Unblock<" not in html
+
+    def test_public_profile_can_block_and_unblock(self, client, test_user, second_user):
+        """The profile button writes and removes the viewer's own block."""
+        client.force_login(test_user)
+        profile = reverse("player-profile", args=[second_user.username])
+        blocked = client.post(reverse("player-block", args=[second_user.username]), {"action": "block"})
+        assert blocked.status_code == 302
+        assert blocked.url == profile
+        assert Block.objects.filter(blocker=test_user, blocked=second_user).exists()
+        html = client.get(profile).content.decode()
+        assert ">Unblock<" in html
+        assert "You blocked this player." in html
+        again = client.post(reverse("player-block", args=[second_user.username]), {"action": "block"})
+        assert again.status_code == 302
+        assert Block.objects.filter(blocker=test_user, blocked=second_user).count() == 1
+        cleared = client.post(reverse("player-block", args=[second_user.username]), {"action": "unblock"})
+        assert cleared.status_code == 302
+        assert not Block.objects.filter(blocker=test_user, blocked=second_user).exists()
+        html = client.get(profile).content.decode()
+        assert ">Block<" in html
+        assert "You blocked this player." not in html
+
+    def test_public_profile_cannot_block_self(self, client, test_user):
+        """A player cannot block their own account from the public page."""
+        client.force_login(test_user)
+        html = client.get(reverse("player-profile", args=[test_user.username])).content.decode()
+        assert ">Block<" not in html
+        response = client.post(reverse("player-block", args=[test_user.username]), {"action": "block"})
+        assert response.status_code == 302
+        assert not Block.objects.filter(blocker=test_user, blocked=test_user).exists()
+
+    def test_block_requires_sign_in(self, client, second_user):
+        """An anonymous visitor cannot change a block list."""
+        response = client.post(reverse("player-block", args=[second_user.username]), {"action": "block"})
+        assert response.status_code == 302
+        assert reverse("login") in response.url
+        assert not Block.objects.filter(blocked=second_user).exists()
 
     def test_public_profile_rejects_bots(self, client, test_user, user_factory):
         """Bots do not have a public profile."""

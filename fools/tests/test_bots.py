@@ -17,6 +17,7 @@ from fools.services import (
     abandon_game,
     join_lobby,
     leave_lobby,
+    serialize_game,
     set_ready,
     start_game,
     transfer_attack,
@@ -261,6 +262,11 @@ def test_start_reuses_bots_stuck_without_a_human(test_user, durak_deck_36):
     set_ready(lobby, test_user, True)
     started = start_game(lobby, test_user)
     assert started.players.filter(user__is_bot=True).exists()
+    snapshot = serialize_game(started, test_user)
+    humans = [row for row in snapshot["players"] if row["user_id"] == str(test_user.id)]
+    bots = [row for row in snapshot["players"] if row["user_id"] != str(test_user.id)]
+    assert humans and humans[0]["is_bot"] is False
+    assert bots and all(row["is_bot"] is True for row in bots)
     ghost.refresh_from_db()
     assert ghost.status == "closed"
 

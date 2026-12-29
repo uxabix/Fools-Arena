@@ -28,6 +28,19 @@
         <input type="hidden" name="other_username" value="{{ player.username }}">
         <button type="submit" class="game-btn game-btn--primary">Message</button>
       </form>
+      <form method="post" action="{% url 'player-block' player.username %}">
+        {% csrf_token %}
+        {% if is_blocked %}
+        <input type="hidden" name="action" value="unblock">
+        <button type="submit" class="game-btn game-btn--secondary">Unblock</button>
+        {% else %}
+        <input type="hidden" name="action" value="block">
+        <button type="submit" class="game-btn game-btn--secondary">Block</button>
+        {% endif %}
+      </form>
+      {% if is_blocked %}
+      <p class="profile-note">You blocked this player. They cannot send you direct messages, and their lobby chat lines are hidden from you.</p>
+      {% endif %}
       {% endif %}
     </div>
 

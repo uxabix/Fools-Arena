@@ -900,6 +900,18 @@
   overflow-wrap: anywhere;
 }
 
+.lobby-detail-page a.lobby-player__name,
+.lobby-detail-page a.lobby-player__name:hover,
+.lobby-detail-page a.lobby-player__name:focus {
+  color: inherit;
+  font-weight: 700;
+}
+
+.lobby-detail-page a.lobby-player__name:focus-visible {
+  outline: 2px solid var(--game-accent);
+  outline-offset: 2px;
+}
+
 .lobby-player__status {
   margin-left: auto;
   font-weight: 700;
@@ -1761,6 +1773,28 @@
   border-radius: 0.4rem;
   background: rgba(6, 10, 8, 0.62);
   line-height: 1.25;
+}
+
+.play-page--classic a.play-opponent__name,
+.play-page--classic a.play-opponent__name:hover,
+.play-page--classic a.play-opponent__name:focus {
+  color: var(--game-text);
+  font-weight: 700;
+}
+
+.play-page--classic a.play-opponent__name:focus-visible,
+.play-opponent__profile:focus-visible {
+  outline: 2px solid var(--game-accent);
+  outline-offset: 2px;
+}
+
+.play-opponent__profile {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: inherit;
+  text-decoration: none;
 }
 
 .play-page--classic .play-opponent__meta {
@@ -4054,6 +4088,10 @@ body.game-skin {
   gap: 0.75rem;
   margin-bottom: 1.5rem;
   min-width: 0;
+}
+
+.profile-page .profile-actions form {
+  margin: 0;
 }
 
 .profile-resume {

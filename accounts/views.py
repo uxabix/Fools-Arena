@@ -42,6 +42,7 @@ from .forms import (
 from .validators import RESERVED_USERNAMES, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH
 from .mail import send_account_confirmation
 from .ratelimit import TOO_MANY_EMAIL_REQUESTS, email_request_blocked
+from .models import Block
 from .tokens import email_confirm_token
 
 logger = logging.getLogger(__name__)
@@ -321,12 +322,59 @@ def player_profile_view(request, username):
     player = User.objects.filter(username__iexact=username, is_active=True, is_bot=False).first()
     if player is None:
         raise Http404("No player with that username.")
+    is_self = player.pk == request.user.pk
     return render(request, "accounts/player_profile.html", {
         "player": player,
-        "is_self": player.pk == request.user.pk,
+        "is_self": is_self,
+        "is_blocked": (
+            False
+            if is_self
+            else Block.objects.filter(blocker=request.user, blocked=player).exists()
+        ),
         "stats": player.get_game_statistics(),
         "initials": player.display_initials(),
     })
+
+
+def _public_player(username):
+    """Return the active human account named in a public profile URL."""
+    player = User.objects.filter(username__iexact=username, is_active=True, is_bot=False).first()
+    if player is None:
+        raise Http404("No player with that username.")
+    return player
+
+
+@login_required
+@require_POST
+@csrf_protect
+def player_block_view(request, username):
+    """Block or unblock another player from their public profile.
+
+    The signed-in person can only change their own block list. Blocking
+    yourself is ignored. The existing chat rules then apply: the blocked
+    player cannot send a direct message to the blocker, and the blocker
+    sees a system line in place of that player's lobby chat text.
+
+    Args:
+        request (HttpRequest): POST with ``action`` set to ``block`` or ``unblock``.
+        username (str): Account name from the URL.
+
+    Returns:
+        HttpResponse: Redirect back to the public profile.
+    """
+    player = _public_player(username)
+    if player.pk != request.user.pk:
+        action = request.POST.get("action")
+        if action == "block":
+            Block.objects.get_or_create(blocker=request.user, blocked=player)
+            logger.info("Player blocked: blocker=%s blocked=%s", request.user.pk, player.pk)
+            messages.success(request, f"You blocked {player.username}.")
+        elif action == "unblock":
+            deleted, _ = Block.objects.filter(blocker=request.user, blocked=player).delete()
+            if deleted:
+                logger.info("Player unblocked: blocker=%s blocked=%s", request.user.pk, player.pk)
+                messages.success(request, f"You unblocked {player.username}.")
+    return redirect("player-profile", username=player.username)
 
 
 def _send_profile_password_reset(request, user):

@@ -129,6 +129,10 @@ class TestGameLobbyAPI:
         other = next(p for p in detail.data["players"] if p["user_id"] != str(test_user.id))
         assert me["hand"] is not None
         assert other["hand"] is None
+        assert me["username"] == test_user.username
+        assert other["username"] == second_user.username
+        assert me["is_bot"] is False
+        assert other["is_bot"] is False
         from fools.models import Card, PlayerHand
         before = api.get(reverse("api-fools-state", kwargs={"game_id": gid})).data
         used = set(PlayerHand.objects.filter(fools_id=gid).values_list("card_id", flat=True))
